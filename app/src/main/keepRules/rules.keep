@@ -1,12 +1,11 @@
 # Add project specific R8 rules here.
 # AGP will combine all keep rule files in src/main/keepRules to pass to R8
-#
-# For more details, see
-#   https://d.android.com/r/tools/r8/keep-rules
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Room Entity：字段名参与 Gson 序列化与列映射，混淆会导致坐标解析失败
+-keep class com.example.easytap.data.db.entity.** { *; }
+
+# 业务 Model：GesturePoint 经 Gson 序列化为 points_json，字段名不可混淆
+-keep class com.example.easytap.data.model.** { *; }
+
+# 无障碍服务由系统反射实例化
+-keepclassmembers class * extends android.accessibilityservice.AccessibilityService { *; }

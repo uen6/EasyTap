@@ -1,4 +1,91 @@
 <resources>
     <string name="app_name">EasyTap</string>
+    <string name="accessibility_service_description">EasyTap 手势自动化：录制与回放屏幕点击、长按、滑动手势，替代重复机械操作。</string>
 
+    <!-- 权限 -->
+    <string name="perm_accessibility_name">无障碍服务</string>
+    <string name="perm_overlay_name">悬浮窗权限</string>
+    <string name="perm_notification_name">通知权限</string>
+    <string name="perm_not_granted">未开启</string>
+    <string name="perm_go_enable">去开启</string>
+    <string name="perm_a11y_starting">无障碍服务 启动中…</string>
+
+    <!-- 方案 -->
+    <string name="scheme_name_hint">方案名称</string>
+    <string name="scheme_new">新建</string>
+    <string name="scheme_save">保存</string>
+    <string name="scheme_loop_count">循环次数</string>
+    <string name="scheme_infinite">无限</string>
+    <string name="scheme_fullscreen_pick">全屏添加 / 编辑点击点</string>
+    <string name="scheme_record_gesture">录制手势</string>
+    <string name="scheme_my_schemes">我的方案</string>
+    <string name="scheme_empty">暂无方案</string>
+    <string name="scheme_empty_hint">点击“新建”创建，或用“全屏添加/编辑点击点”直接取点</string>
+    <string name="scheme_load">载入</string>
+    <string name="scheme_delete">删除</string>
+    <string name="scheme_loop_n_times">循环 %1$d 次 · %2$d 个点</string>
+    <string name="scheme_infinite_loop">无限循环 · %1$d 个点</string>
+    <string name="scheme_unnamed">未命名方案 %1$d</string>
+    <string name="scheme_delete_confirm">确定删除方案「%1$s」？删除后不可恢复。</string>
+    <string name="scheme_unsaved_hint">有未保存的修改，确定离开？</string>
+    <string name="scheme_edit_placeholder">请先新建或载入方案</string>
+
+    <!-- 悬浮窗 -->
+    <string name="float_ball_switch">悬浮球</string>
+    <string name="float_current_task">当前任务</string>
+    <string name="float_loop_count">循环次数</string>
+    <string name="float_status">状态</string>
+    <string name="float_idle">待机</string>
+    <string name="float_running_round">运行中 · 第 %1$d 轮</string>
+    <string name="float_recording">录制中</string>
+    <string name="float_not_selected">未选择</string>
+    <string name="float_start">开始</string>
+    <string name="float_stop">停止</string>
+    <string name="float_edit_points">编辑点</string>
+    <string name="float_record">录制</string>
+    <string name="float_collapse">收起</string>
+    <string name="float_close">关闭</string>
+    <string name="float_infinite">无限</string>
+
+    <!-- 录制 -->
+    <string name="rec_recording">● 正在录制 · 已记录 %1$d 个手势</string>
+    <string name="rec_done">完成</string>
+
+    <!-- 取点 -->
+    <string name="pick_mode">● 取点模式 · 已添加 %1$d 个点</string>
+    <string name="pick_undo">撤销</string>
+    <string name="pick_cancel">取消</string>
+    <string name="pick_done">完成</string>
+    <string name="pick_click">点击</string>
+    <string name="pick_long_press">长按</string>
+    <string name="pick_swipe">滑动</string>
+    <string name="pick_swipe_hint">滑动请按住并拖动</string>
+    <string name="pick_delete_confirm">删除此点？</string>
+
+    <!-- Toast / Snackbar -->
+    <string name="toast_please_enable_a11y">请先开启无障碍服务</string>
+    <string name="toast_please_load_scheme">请先在“我的方案”中载入一个方案</string>
+    <string name="toast_please_end_record">请先结束录制</string>
+    <string name="toast_please_end_pick">请先结束取点</string>
+    <string name="toast_scheme_empty">方案为空，请先添加手势</string>
+    <string name="toast_coord_out_of_screen">存在超出屏幕的坐标</string>
+    <string name="toast_saved">已保存</string>
+    <string name="toast_started">开始执行</string>
+    <string name="toast_finished">执行完成</string>
+    <string name="toast_stopped">已停止</string>
+    <string name="toast_loaded">已载入</string>
+    <string name="toast_already_current">已是当前任务</string>
+    <string name="toast_screen_mismatch">方案坐标与当前屏幕不匹配，请在录入时的方向/尺寸下操作</string>
+    <string name="toast_rotated_play_stopped">屏幕方向已改变，播放已停止</string>
+    <string name="toast_rotated_rec_cancelled">屏幕方向已改变，录制已取消</string>
+    <string name="toast_rotated_pick_cancelled">屏幕方向已改变，取点已取消</string>
+    <string name="toast_please_grant_overlay">请先授予悬浮窗权限</string>
+    <string name="toast_new_scheme_created">已新建方案并载入</string>
+    <string name="toast_scheme_empty_named">方案「%1$s」为空，请先添加手势</string>
+    <string name="toast_name_required">方案名称不能为空</string>
+    <string name="toast_swipe_hold">滑动请按住并拖动</string>
+
+    <!-- 设置页 -->
+    <string name="settings_about_title">EasyTap</string>
+    <string name="settings_about_desc">手势自动化工具：录制与回放屏幕点击、长按、滑动手势，替代重复机械操作。\n\n请在系统「设置 → 无障碍 → 已下载的服务」中开启 EasyTap 的无障碍服务后使用。</string>
 </resources>

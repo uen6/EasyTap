@@ -7,6 +7,7 @@ import android.view.Gravity;
 import android.view.WindowManager;
 
 import com.example.easytap.core.LogX;
+import com.example.easytap.core.OverlayWindow;
 import com.example.easytap.core.RotationWatcher;
 import com.example.easytap.data.model.GestureEvent;
 import com.example.easytap.engine.SchemeExecutor;
@@ -39,6 +40,7 @@ public final class TouchRecorder implements CaptureOverlay.Listener {
     private long currentStrokeStart = 0L;
     private boolean recording = false;
     private CaptureOverlay overlay;
+    private Context overlayCtx;
     private RecordCallback callback;
     private Context appCtx;
 
@@ -67,8 +69,9 @@ public final class TouchRecorder implements CaptureOverlay.Listener {
         recording = true;
         SchemeExecutor.markRecording(true);
 
-        overlay = new CaptureOverlay(appCtx, this);
-        WindowManager wm = (WindowManager) appCtx.getSystemService(Context.WINDOW_SERVICE);
+        overlayCtx = OverlayWindow.context(appCtx);
+        overlay = new CaptureOverlay(overlayCtx, this);
+        WindowManager wm = OverlayWindow.windowManager(overlayCtx);
         try {
             wm.addView(overlay, buildParams());
         } catch (Exception e) {
@@ -81,6 +84,7 @@ public final class TouchRecorder implements CaptureOverlay.Listener {
 
         FloatWindowService.showRecordingState(appCtx);
         RotationWatcher.get(appCtx).register(rotateListener);
+        LogX.i(TAG, "recording started");
         return true;
     }
 
@@ -163,7 +167,7 @@ public final class TouchRecorder implements CaptureOverlay.Listener {
         if (overlay != null) {
             overlay.cancelAutoStop();
             try {
-                WindowManager wm = (WindowManager) appCtx.getSystemService(Context.WINDOW_SERVICE);
+                WindowManager wm = OverlayWindow.windowManager(overlayCtx);
                 wm.removeView(overlay);
             } catch (IllegalArgumentException e) {
                 LogX.w(TAG, "removeView failed", e);
@@ -190,13 +194,10 @@ public final class TouchRecorder implements CaptureOverlay.Listener {
     };
 
     private static WindowManager.LayoutParams buildParams() {
-        int type = Build.VERSION.SDK_INT >= 26
-                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                : WindowManager.LayoutParams.TYPE_PHONE;
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
-                type,
+                OverlayWindow.type(),
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                         | WindowManager.LayoutParams.FLAG_FULLSCREEN

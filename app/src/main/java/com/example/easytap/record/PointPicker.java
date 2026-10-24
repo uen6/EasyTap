@@ -7,6 +7,7 @@ import android.view.Gravity;
 import android.view.WindowManager;
 
 import com.example.easytap.core.LogX;
+import com.example.easytap.core.OverlayWindow;
 import com.example.easytap.core.RotationWatcher;
 import com.example.easytap.data.model.GestureEvent;
 import com.example.easytap.engine.SchemeExecutor;
@@ -34,7 +35,7 @@ public final class PointPicker {
 
     public static boolean start(Context ctx, List<GestureEvent> existing, PickerCallback cb) {
         if (sOverlay != null) return false;
-        sCtx = ctx.getApplicationContext();
+        sCtx = OverlayWindow.context(ctx);
         sCallback = cb;
         SchemeExecutor.markPicking(true);
 
@@ -52,7 +53,7 @@ public final class PointPicker {
             }
         });
         sOverlay = overlay;
-        WindowManager wm = (WindowManager) sCtx.getSystemService(Context.WINDOW_SERVICE);
+        WindowManager wm = OverlayWindow.windowManager(sCtx);
         try {
             wm.addView(overlay, buildParams());
         } catch (Exception e) {
@@ -60,7 +61,8 @@ public final class PointPicker {
             cleanup();
             return false;
         }
-        RotationWatcher.get(sCtx).register(rotateListener);
+        RotationWatcher.get(ctx.getApplicationContext()).register(rotateListener);
+        LogX.i(TAG, "picker started, existing events=" + (existing == null ? 0 : existing.size()));
         return true;
     }
 
@@ -79,7 +81,7 @@ public final class PointPicker {
     private static void cleanup() {
         if (sOverlay != null) {
             try {
-                WindowManager wm = (WindowManager) sCtx.getSystemService(Context.WINDOW_SERVICE);
+                WindowManager wm = OverlayWindow.windowManager(sCtx);
                 wm.removeView(sOverlay);
             } catch (IllegalArgumentException e) {
                 LogX.w(TAG, "removeView failed", e);
@@ -88,6 +90,7 @@ public final class PointPicker {
         }
         SchemeExecutor.markPicking(false);
         RotationWatcher.get(sCtx).unregister(rotateListener);
+        LogX.i(TAG, "picker stopped");
     }
 
     private static final RotationWatcher.OnRotateListener rotateListener = deg -> {
@@ -95,13 +98,10 @@ public final class PointPicker {
     };
 
     private static WindowManager.LayoutParams buildParams() {
-        int type = Build.VERSION.SDK_INT >= 26
-                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                : WindowManager.LayoutParams.TYPE_PHONE;
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
-                type,
+                OverlayWindow.type(),
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                         | WindowManager.LayoutParams.FLAG_FULLSCREEN,

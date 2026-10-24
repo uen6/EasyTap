@@ -74,8 +74,28 @@ public final class ScreenMetrics {
             left = Math.max(0, c.left);
             right = Math.max(0, m.right - c.right);
         }
+        // 应用上下文（非 Activity/Service 窗口）取到的 current 与 max 相同，insets 全为 0，
+        // 此时回退到系统 dimens，避免悬浮窗/取点层把内容画进状态栏与导航栏。
+        if (top == 0) top = statusBarHeight(ctx);
+        if (bottom == 0) {
+            int navId = ctx.getResources().getIdentifier("navigation_bar_height", "dimen", "android");
+            if (navId > 0) bottom = ctx.getResources().getDimensionPixelSize(navId);
+        }
         sInsets = new int[]{top, bottom, left, right};
         return sInsets;
+    }
+
+    /**
+     * 状态栏高度（px）。overlay 窗口在应用上下文下取不到 window insets，
+     * 这里用系统 dimens 兜底，保证顶部操作条不会被状态栏压住。
+     */
+    public static int statusBarHeight(Context ctx) {
+        int resId = ctx.getResources().getIdentifier("status_bar_height", "dimen", "android");
+        if (resId > 0) {
+            int h = ctx.getResources().getDimensionPixelSize(resId);
+            if (h > 0) return h;
+        }
+        return Math.round(24 * ctx.getResources().getDisplayMetrics().density);
     }
 
     /** 坐标是否在完整屏幕范围内（R1-3）。 */

@@ -44,6 +44,7 @@ public final class MainActivity extends AppCompatActivity {
     private SchemeAdapter adapter;
     private final List<Scheme> schemeCache = new ArrayList<>();
     private long currentId = 0L;
+    private long renderedId = -1L;
     private Scheme currentScheme;
 
     @Override
@@ -87,6 +88,8 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void setupListeners() {
+        // 回显持久化的开关状态（否则每次进入界面都显示为关闭）
+        binding.floatSwitch.setChecked(TaskCenter.get(this).floatBallEnabled());
         binding.floatSwitch.setOnCheckedChangeListener((btn, checked) -> {
             if (checked && !PermissionCenter.canDrawOverlays(MainActivity.this)) {
                 btn.setChecked(false);
@@ -94,6 +97,9 @@ public final class MainActivity extends AppCompatActivity {
                 return;
             }
             TaskCenter.get(this).setFloatBallEnabled(checked);
+            if (!checked) {
+                FloatWindowService.hide(this);
+            }
         });
 
         binding.btnNew.setOnClickListener(v -> doNew());
@@ -183,24 +189,43 @@ public final class MainActivity extends AppCompatActivity {
     private void renderCurrentTask() {
         Scheme s = findScheme(currentId);
         currentScheme = s;
+        // 只用 TextInputLayout 的浮动标签，不再给 EditText 设 hint，
+        // 否则空态下两个提示文案会重叠在同一位置。
+        binding.nameInput.setHint(null);
         if (s == null) {
+            binding.nameLayout.setHint(getString(R.string.scheme_edit_placeholder));
             binding.nameInput.setText("");
-            binding.nameInput.setHint(R.string.scheme_edit_placeholder);
+            binding.nameInput.setEnabled(false);
+            renderedId = 0L;
             binding.countText.setText("1");
             binding.infiniteCheck.setChecked(false);
             binding.btnMinus.setEnabled(true);
             binding.btnPlus.setEnabled(true);
+            renderActionButtons();
             return;
         }
-        binding.nameInput.setHint(R.string.scheme_name_hint);
-        if (!binding.nameInput.hasFocus()) {
+        binding.nameLayout.setHint(getString(R.string.scheme_name_hint));
+        binding.nameInput.setEnabled(true);
+        // 切换了当前方案必须强制回填；同一方案下用户正在输入则不打扰
+        boolean switched = renderedId != s.id;
+        if (switched || !binding.nameInput.hasFocus()) {
             binding.nameInput.setText(s.name);
+            if (switched) binding.nameInput.setSelection(s.name.length());
         }
+        renderedId = s.id;
         binding.countText.setText(String.valueOf(s.repeatCount));
         boolean inf = s.repeatMode == RepeatMode.INFINITE;
         binding.infiniteCheck.setChecked(inf);
         binding.btnMinus.setEnabled(!inf);
         binding.btnPlus.setEnabled(!inf);
+        renderActionButtons();
+    }
+
+    /** 本地一个方案都没有时隐藏「取点/录制」入口，避免用户点了才被告知先新建。 */
+    private void renderActionButtons() {
+        boolean hasScheme = !schemeCache.isEmpty();
+        binding.btnPick.setVisibility(hasScheme ? View.VISIBLE : View.GONE);
+        binding.btnRecord.setVisibility(hasScheme ? View.VISIBLE : View.GONE);
     }
 
     private void renderRunnerState(RunnerState s) {
@@ -232,8 +257,20 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private String generateNewName() {
-        int n = schemeCache.size() + 1;
-        return getString(R.string.scheme_unnamed, n);
+        // 取已有「未命名方案 N」的最大编号 +1，避免删除后重名
+        String prefix = getString(R.string.scheme_unnamed, 0).replace("0", "");
+        int max = 0;
+        for (Scheme s : schemeCache) {
+            if (s.name != null && s.name.startsWith(prefix)) {
+                try {
+                    int n = Integer.parseInt(s.name.substring(prefix.length()).trim());
+                    if (n > max) max = n;
+                } catch (NumberFormatException ignored) {
+                    // 非「未命名方案 N」格式，忽略
+                }
+            }
+        }
+        return getString(R.string.scheme_unnamed, max + 1);
     }
 
     private void doSave() {
@@ -295,24 +332,52 @@ public final class MainActivity extends AppCompatActivity {
             toast(R.string.toast_screen_mismatch);
             return;
         }
-        moveTaskToBack(true);
-        PointPicker.start(this, currentScheme.events, new PointPicker.PickerCallback() {
+        // 与悬浮窗互斥：先隐藏面板
+        FloatWindowService.hide(this);
+        // 先挂上取点层再退到后台：避免 onStop 时 isPicking 仍为 false 而把悬浮窗又拉起来
+        boolean started = PointPicker.start(this, currentScheme.events, new PointPicker.PickerCallback() {
             @Override
             public void onPointCountChanged(int count) {
             }
 
             @Override
             public void onFinished(List<GestureEvent> events) {
-                long id = TaskCenter.get(MainActivity.this).currentId();
+                final long id = TaskCenter.get(MainActivity.this).currentId();
                 if (id == 0) return;
-                Executors.io().execute(() -> SchemeRepository.get(MainActivity.this).saveEvents(id, events));
+                Executors.io().execute(() -> {
+                    try {
+                        SchemeRepository.get(MainActivity.this).saveEvents(id, events);
+                        Executors.main().post(() -> {
+                            toast(R.string.toast_saved);
+                            restoreFloatIfNeeded();
+                        });
+                    } catch (Exception e) {
+                        LogX.w(TAG, "saveEvents failed", e);
+                        Executors.main().post(() -> {
+                            toast(R.string.toast_screen_mismatch);
+                            restoreFloatIfNeeded();
+                        });
+                    }
+                });
             }
 
             @Override
             public void onCancelled() {
-                toast(R.string.toast_rotated_pick_cancelled);
+                restoreFloatIfNeeded();
             }
         });
+        if (!started) {
+            snackbar(R.string.toast_please_grant_overlay);
+            return;
+        }
+        moveTaskToBack(true);
+    }
+
+    /** 取点/录制结束后（App 仍在后台）按开关恢复悬浮窗。 */
+    private void restoreFloatIfNeeded() {
+        if (TaskCenter.get(this).floatBallEnabled()) {
+            FloatWindowService.show(this);
+        }
     }
 
     private void doRecord() {
@@ -325,30 +390,50 @@ public final class MainActivity extends AppCompatActivity {
             snackbar(R.string.toast_please_grant_overlay);
             return;
         }
-        TouchRecorder.get().start(this, new TouchRecorder.RecordCallback() {
+        // 与悬浮窗互斥：先隐藏面板
+        FloatWindowService.hide(this);
+        boolean started = TouchRecorder.get().start(this, new TouchRecorder.RecordCallback() {
             @Override
             public void onGestureCountChanged(int count) {
             }
 
             @Override
             public void onFinished(List<GestureEvent> events) {
-                if (events == null || events.isEmpty()) {
-                    toast(R.string.toast_rotated_rec_cancelled);
-                    return;
-                }
-                long cid = TaskCenter.get(MainActivity.this).currentId();
-                if (cid == 0) return;
-                Executors.io().execute(() -> {
-                    SchemeRepository repo = SchemeRepository.get(MainActivity.this);
-                    SchemeRepository.ScreenMatch m = repo.checkScreenMatch(cid);
-                    if (m == SchemeRepository.ScreenMatch.MISMATCH_ORIENTATION
-                            || m == SchemeRepository.ScreenMatch.MISMATCH_SIZE) {
-                        Executors.main().post(() -> toast(R.string.toast_screen_mismatch));
-                        return;
-                    }
-                    repo.appendEvents(cid, events);
-                });
+                onRecordFinished(events);
             }
+        });
+        if (!started) {
+            snackbar(R.string.toast_please_grant_overlay);
+            return;
+        }
+        // 录制需要在目标应用上操作，主界面先退到后台（与取点一致）
+        moveTaskToBack(true);
+    }
+
+    private void onRecordFinished(List<GestureEvent> events) {
+        if (events == null || events.isEmpty()) {
+            toast(R.string.toast_record_empty);
+            restoreFloatIfNeeded();
+            return;
+        }
+        final long cid = TaskCenter.get(this).currentId();
+        if (cid == 0) return;
+        Executors.io().execute(() -> {
+            SchemeRepository repo = SchemeRepository.get(MainActivity.this);
+            SchemeRepository.ScreenMatch m = repo.checkScreenMatch(cid);
+            if (m == SchemeRepository.ScreenMatch.MISMATCH_ORIENTATION
+                    || m == SchemeRepository.ScreenMatch.MISMATCH_SIZE) {
+                Executors.main().post(() -> {
+                    toast(R.string.toast_screen_mismatch);
+                    restoreFloatIfNeeded();
+                });
+                return;
+            }
+            repo.appendEvents(cid, events);
+            Executors.main().post(() -> {
+                toast(R.string.toast_recorded);
+                restoreFloatIfNeeded();
+            });
         });
     }
 
@@ -374,6 +459,8 @@ public final class MainActivity extends AppCompatActivity {
     @Override
     protected void onStop() {
         super.onStop();
+        // 取点/录制期间不与悬浮窗同时存在（M07 §7 互斥）
+        if (SchemeExecutor.isPicking() || SchemeExecutor.isRecording()) return;
         if (!App.isForeground() && TaskCenter.get(this).floatBallEnabled()) {
             FloatWindowService.show(this);
         }

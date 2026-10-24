@@ -38,13 +38,10 @@ public final class GestureRecognizer {
         GestureType type;
         long durationMs;
         if (maxDist < 24f) {
-            if (duration <= 300L) {
-                type = GestureType.CLICK;
-                durationMs = 80L; // 固定，不采用实际时长
-            } else {
-                type = GestureType.LONG_PRESS;
-                durationMs = clamp(duration, 300L, 5000L);
-            }
+            // v4：取消「长按」类型，按住不动也只记 CLICK；
+            // 但保留真实按压时长（裁剪到 80~1000ms），回放时仍能表现出长按效果。
+            type = GestureType.CLICK;
+            durationMs = clamp(duration, 80L, 1000L);
         } else {
             type = GestureType.SWIPE;
             durationMs = clamp(duration, 50L, 10000L);

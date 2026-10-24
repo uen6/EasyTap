@@ -2,6 +2,7 @@ package com.example.easytap.data.repo;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Looper;
 
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
@@ -59,7 +60,7 @@ public final class TaskCenter {
     public void load(long schemeId) {
         currentId = schemeId;
         sp.edit().putLong(KEY_CURRENT, schemeId).apply();
-        currentIdLive.setValue(schemeId);
+        publishCurrentId(schemeId);
         Executors.io().execute(() -> {
             Scheme s = repo.loadScheme(schemeId);
             if (s != null) {
@@ -73,7 +74,39 @@ public final class TaskCenter {
         currentId = 0L;
         currentScheme = null;
         sp.edit().putLong(KEY_CURRENT, 0L).apply();
-        currentIdLive.setValue(0L);
+        publishCurrentId(0L);
+    }
+
+    /**
+     * 发布当前任务 id。
+     * 删除方案时会从 io 线程调用 {@link #clear()}，直接 {@code setValue} 会抛
+     * "Cannot invoke setValue on a background thread" 导致闪退，这里统一收敛到主线程。
+     */
+    private void publishCurrentId(long id) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            currentIdLive.setValue(id);
+        } else {
+            currentIdLive.postValue(id);
+        }
+    }
+
+    /**
+     * 重新从库里加载当前任务快照。
+     * 方案事件被取点/录制改写后必须调用，否则 {@link #current()} 仍是旧快照
+     * （悬浮窗「编辑点」据此初始化，旧快照会导致保存时把已有点全部覆盖掉）。
+     */
+    public void refreshCurrent() {
+        long id = currentId;
+        if (id == 0L) {
+            currentScheme = null;
+            return;
+        }
+        Executors.io().execute(() -> {
+            Scheme s = repo.loadScheme(id);
+            if (s != null && currentId == id) {
+                currentScheme = s;
+            }
+        });
     }
 
     public LiveData<Long> currentIdLive() {

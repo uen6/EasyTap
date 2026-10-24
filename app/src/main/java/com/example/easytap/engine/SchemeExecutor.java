@@ -5,6 +5,7 @@ import android.content.Context;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
+import com.example.easytap.R;
 import com.example.easytap.core.Executors;
 import com.example.easytap.core.LogX;
 import com.example.easytap.core.RotationWatcher;
@@ -48,6 +49,7 @@ public final class SchemeExecutor {
     private volatile int currentEventIndex = -1;
     private volatile int totalEvents = 0;
     private volatile Scheme currentScheme;
+    private volatile java.util.concurrent.ScheduledFuture<?> loopFuture;
     private Context appCtx;
     private StateListener stateListener;
     private CancelListener cancelListener;
@@ -81,6 +83,16 @@ public final class SchemeExecutor {
 
     public static void markPicking(boolean on) {
         sPicking.set(on);
+    }
+
+    /** 当前是否处于录制中（供悬浮窗互斥判断）。 */
+    public static boolean isRecording() {
+        return sRecording.get();
+    }
+
+    /** 当前是否处于取点中（供悬浮窗互斥判断）。 */
+    public static boolean isPicking() {
+        return sPicking.get();
     }
 
     private void initHooks() {
@@ -148,17 +160,22 @@ public final class SchemeExecutor {
         currentRound = 1;
         currentEventIndex = 0;
         totalEvents = scheme.events.size();
+        gestureEngine.reset();
         RotationWatcher.get(appCtx).register(rotateListener);
         RunnerForegroundService.start(appCtx, scheme.name);
         setState(RunnerState.running(scheme.id, 1, 0, totalEvents,
                 "第 1 轮 · 事件 1/" + totalEvents));
+        toast(appCtx.getString(R.string.toast_started_named, scheme.name));
+        LogX.i(TAG, "begin scheme=" + scheme.id + " events=" + totalEvents);
         runRound();
     }
 
     public void stop() {
         if (!running) return;
+        LogX.i(TAG, "stop requested, round=" + currentRound);
         running = false;
         currentScheme = null;
+        cancelLoopTask();
         gestureEngine.cancel();
         RunnerForegroundService.stop(appCtx);
         RotationWatcher.get(appCtx).unregister(rotateListener);
@@ -224,10 +241,12 @@ public final class SchemeExecutor {
             currentRound++;
             RunnerForegroundService.updateProgress(appCtx, "第 " + currentRound + " 轮");
             long loopMs = Math.round(scheme.loopIntervalSeconds * 1000);
+            cancelLoopTask();
             if (loopMs <= 0) {
                 Executors.main().post(this::runRound);
             } else {
-                Executors.timer().schedule(() -> Executors.main().post(this::runRound),
+                loopFuture = Executors.timer().schedule(
+                        () -> Executors.main().post(this::runRound),
                         loopMs, TimeUnit.MILLISECONDS);
             }
             return;
@@ -244,9 +263,25 @@ public final class SchemeExecutor {
         currentRound = 0;
         currentEventIndex = -1;
         totalEvents = 0;
+        cancelLoopTask();
         RotationWatcher.get(appCtx).unregister(rotateListener);
         RunnerForegroundService.stop(appCtx);
         setState(RunnerState.idle());
+        toast(appCtx.getString(R.string.toast_finished));
+        LogX.i(TAG, "finished");
+    }
+
+    private void cancelLoopTask() {
+        java.util.concurrent.ScheduledFuture<?> f = loopFuture;
+        if (f != null) {
+            f.cancel(false);
+            loopFuture = null;
+        }
+    }
+
+    private void toast(String msg) {
+        Executors.main().post(() ->
+                android.widget.Toast.makeText(appCtx, msg, android.widget.Toast.LENGTH_SHORT).show());
     }
 
     private void setState(RunnerState s) {

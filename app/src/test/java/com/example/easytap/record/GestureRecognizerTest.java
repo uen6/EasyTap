@@ -30,16 +30,25 @@ public class GestureRecognizerTest {
         List<GestureRecognizer.RawPoint> raw = line(100, 100, 105, 102, 5, 0L);
         GestureEvent ev = GestureRecognizer.recognize(raw, 0L, 100L);
         assertEquals(GestureType.CLICK, ev.type);
-        assertEquals(80L, ev.durationMs); // CLICK 固定 80ms
+        assertEquals(100L, ev.durationMs); // v4：保留真实按压时长（80~1000ms）
         assertEquals(1, ev.repeatCount);
     }
 
     @Test
-    public void longPress_whenSmallDisplacementAndLongDuration() {
+    public void longPress_fallsBackToClick() {
+        // v4：取消「长按」类型，按住不动也记 CLICK，但保留真实时长（上限 1000ms）
         List<GestureRecognizer.RawPoint> raw = line(100, 100, 103, 101, 10, 0L);
         GestureEvent ev = GestureRecognizer.recognize(raw, 0L, 1000L);
-        assertEquals(GestureType.LONG_PRESS, ev.type);
-        assertEquals(1000L, ev.durationMs); // 实际时长裁剪到 [300,5000]
+        assertEquals(GestureType.CLICK, ev.type);
+        assertEquals(1000L, ev.durationMs);
+    }
+
+    @Test
+    public void shortTap_clickUsesMinimumDuration() {
+        List<GestureRecognizer.RawPoint> raw = line(100, 100, 101, 100, 3, 0L);
+        GestureEvent ev = GestureRecognizer.recognize(raw, 0L, 30L);
+        assertEquals(GestureType.CLICK, ev.type);
+        assertEquals(80L, ev.durationMs); // 下限 80ms
     }
 
     @Test

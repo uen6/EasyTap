@@ -99,13 +99,16 @@ public final class SchemeRepository {
         e.name = name;
         e.updated_at = System.currentTimeMillis();
         db.schemeDao().update(e);
+        TaskCenter.get(appCtx).refreshCurrent();
     }
 
     /** 删除方案；若删的是当前任务，级联清空指针（04 §8 规则 2）。 */
     public void deleteScheme(long id) {
         db.schemeDao().deleteById(id);
         headerCache.remove(id);
-        TaskCenter.get(appCtx).onSchemeDeleted(id);
+        // 指针回调放到主线程：删除是在 io 线程发起的，直接改 LiveData 会崩
+        Executors.main().post(() -> TaskCenter.get(appCtx).onSchemeDeleted(id));
+        LogX.i(TAG, "deleteScheme id=" + id);
     }
 
     /** 全量覆盖 + orderIndex 重排（0..n-1 连续）。调用前须先 checkScreenMatch。 */
@@ -121,6 +124,8 @@ public final class SchemeRepository {
         }
         db.gestureEventDao().replaceEvents(schemeId, list);
         touchUpdatedAt(schemeId);
+        TaskCenter.get(appCtx).refreshCurrent();
+        LogX.i(TAG, "saveEvents scheme=" + schemeId + " count=" + list.size());
     }
 
     /** 追加（录制/取点用），从 max(orderIndex)+1 开始。调用前须先 checkScreenMatch。 */
@@ -135,6 +140,8 @@ public final class SchemeRepository {
             db.gestureEventDao().insert(toEntity(ev, schemeId, i++));
         }
         touchUpdatedAt(schemeId);
+        TaskCenter.get(appCtx).refreshCurrent();
+        LogX.i(TAG, "appendEvents scheme=" + schemeId + " count=" + events.size());
     }
 
     public void updateSchemeConfig(long id, RepeatMode mode, int count, float loopIntervalSec) {
@@ -145,6 +152,7 @@ public final class SchemeRepository {
         e.loop_interval_seconds = loopIntervalSec;
         e.updated_at = System.currentTimeMillis();
         db.schemeDao().update(e);
+        TaskCenter.get(appCtx).refreshCurrent();
     }
 
     public void touchLastRunAt(long id) {

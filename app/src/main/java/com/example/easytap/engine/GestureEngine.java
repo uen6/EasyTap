@@ -28,10 +28,21 @@ public final class GestureEngine {
     }
 
     private volatile boolean canceled = false;
+    /** 当前挂起的下一次派发任务，取消时一并中断，避免停止后还冒出一次点击。 */
+    private volatile java.util.concurrent.ScheduledFuture<?> pending;
+
+    /** 开始执行一个新方案前重置取消标记（只能由方案级编排调用，不能每个事件都重置）。 */
+    public void reset() {
+        canceled = false;
+        cancelPending();
+    }
 
     /** 执行单个事件（含 repeatCount 与 intervalSeconds）。 */
     public void run(GestureEvent event, int index, Callback cb, Runnable onComplete) {
-        canceled = false;
+        if (canceled) {
+            call(onComplete);
+            return;
+        }
         long delayMs = Math.round(event.delaySeconds * 1000);
         schedule(() -> Executors.main().post(() -> doRun(event, index, 0, cb, onComplete)), delayMs);
     }
@@ -39,6 +50,16 @@ public final class GestureEngine {
     /** 请求中止（不中断已派发的手势，仅阻止后续派发）。 */
     public void cancel() {
         canceled = true;
+        cancelPending();
+        LogX.i(TAG, "cancelled");
+    }
+
+    private void cancelPending() {
+        java.util.concurrent.ScheduledFuture<?> f = pending;
+        if (f != null) {
+            f.cancel(false);
+            pending = null;
+        }
     }
 
     private void doRun(GestureEvent event, int index, int done, Callback cb, Runnable onComplete) {
@@ -117,9 +138,9 @@ public final class GestureEngine {
 
     private void schedule(Runnable r, long delayMs) {
         if (delayMs <= 0) {
-            Executors.timer().execute(r);
+            pending = Executors.timer().schedule(r, 0, TimeUnit.MILLISECONDS);
         } else {
-            Executors.timer().schedule(r, delayMs, TimeUnit.MILLISECONDS);
+            pending = Executors.timer().schedule(r, delayMs, TimeUnit.MILLISECONDS);
         }
     }
 }

@@ -20,7 +20,7 @@
     <string name="scheme_record_gesture">录制手势</string>
     <string name="scheme_my_schemes">我的方案</string>
     <string name="scheme_empty">暂无方案</string>
-    <string name="scheme_empty_hint">点击“新建”创建，或用“全屏添加/编辑点击点”直接取点</string>
+    <string name="scheme_empty_hint">点击“新建”创建第一个方案</string>
     <string name="scheme_load">载入</string>
     <string name="scheme_delete">删除</string>
     <string name="scheme_loop_n_times">循环 %1$d 次 · %2$d 个点</string>
@@ -45,6 +45,8 @@
     <string name="float_record">录制</string>
     <string name="float_collapse">收起</string>
     <string name="float_close">关闭</string>
+    <string name="float_switch_scheme">切换方案</string>
+    <string name="float_back">返回</string>
     <string name="float_infinite">无限</string>
 
     <!-- 录制 -->
@@ -61,6 +63,7 @@
     <string name="pick_swipe">滑动</string>
     <string name="pick_swipe_hint">滑动请按住并拖动</string>
     <string name="pick_delete_confirm">删除此点？</string>
+    <string name="pick_deleted_undo_hint">已删除该点，可点「撤销」恢复</string>
 
     <!-- Toast / Snackbar -->
     <string name="toast_please_enable_a11y">请先开启无障碍服务</string>
@@ -71,6 +74,7 @@
     <string name="toast_coord_out_of_screen">存在超出屏幕的坐标</string>
     <string name="toast_saved">已保存</string>
     <string name="toast_started">开始执行</string>
+    <string name="toast_started_named">开始执行：%1$s</string>
     <string name="toast_finished">执行完成</string>
     <string name="toast_stopped">已停止</string>
     <string name="toast_loaded">已载入</string>
@@ -84,6 +88,8 @@
     <string name="toast_scheme_empty_named">方案「%1$s」为空，请先添加手势</string>
     <string name="toast_name_required">方案名称不能为空</string>
     <string name="toast_swipe_hold">滑动请按住并拖动</string>
+    <string name="toast_record_empty">未记录到手势，请重试</string>
+    <string name="toast_recorded">已追加到当前方案</string>
 
     <!-- 设置页 -->
     <string name="settings_about_title">EasyTap</string>

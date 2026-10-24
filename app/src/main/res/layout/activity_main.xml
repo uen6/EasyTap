@@ -6,6 +6,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
+    android:focusableInTouchMode="true"
     android:background="@color/color_bg_page"
     tools:context=".ui.MainActivity">
 
@@ -23,7 +24,10 @@
             android:layout_height="wrap_content"
             android:layout_gravity="end"
             android:layout_marginEnd="12dp"
-            android:text="@string/float_ball_switch" />
+            android:text="@string/float_ball_switch"
+            android:textColor="@color/white"
+            app:thumbTint="@color/switch_thumb_tint"
+            app:trackTint="@color/switch_track_tint" />
     </com.google.android.material.appbar.MaterialToolbar>
 
     <LinearLayout
@@ -49,6 +53,7 @@
             android:padding="16dp">
 
             <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/nameLayout"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:hint="@string/scheme_name_hint"

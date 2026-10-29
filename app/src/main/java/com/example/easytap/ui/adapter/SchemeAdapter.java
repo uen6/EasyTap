@@ -9,7 +9,6 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.easytap.R;
-import com.example.easytap.data.model.RepeatMode;
 import com.example.easytap.data.model.Scheme;
 
 import java.util.ArrayList;
@@ -19,11 +18,10 @@ import java.util.List;
 public final class SchemeAdapter extends RecyclerView.Adapter<SchemeAdapter.VH> {
 
     public interface Listener {
-        void onLoad(Scheme s);
+        /** 点击列表项主体或「载入」：设为当前任务并进入详情页。 */
+        void onOpen(Scheme s);
 
         void onDelete(Scheme s);
-
-        void onItemClick(Scheme s);
     }
 
     private final List<Scheme> items = new ArrayList<>();
@@ -57,18 +55,13 @@ public final class SchemeAdapter extends RecyclerView.Adapter<SchemeAdapter.VH> 
     public void onBindViewHolder(@NonNull VH h, int position) {
         Scheme s = items.get(position);
         h.name.setText(s.name);
-        String sub;
-        if (s.repeatMode == RepeatMode.INFINITE) {
-            sub = h.itemView.getContext().getString(R.string.scheme_infinite_loop, s.events.size());
-        } else {
-            sub = h.itemView.getContext().getString(R.string.scheme_loop_n_times, s.repeatCount, s.events.size());
-        }
-        h.subtitle.setText(sub);
+        h.subtitle.setText(h.itemView.getContext().getString(
+                R.string.scheme_meta, s.repeatCount, s.events.size()));
         h.dot.setVisibility(s.id == currentId ? View.VISIBLE : View.GONE);
 
-        h.btnLoad.setOnClickListener(v -> listener.onLoad(s));
+        h.btnLoad.setOnClickListener(v -> listener.onOpen(s));
         h.btnDelete.setOnClickListener(v -> listener.onDelete(s));
-        h.itemView.setOnClickListener(v -> listener.onItemClick(s));
+        h.itemView.setOnClickListener(v -> listener.onOpen(s));
     }
 
     @Override

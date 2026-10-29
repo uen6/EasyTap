@@ -2,41 +2,31 @@ package com.example.easytap.data.model;
 
 import java.util.List;
 
-/** 一次原子手势事件（点击/长按/滑动）+ 重复次数 + 延迟。 */
+/** 一次原子操作事件（点击 / 滑动 / 等待）+ 轨迹点 + 时长 + 前置延迟。 */
 public final class GestureEvent {
     /** 本地自增 ID，0 表示新建。 */
     public final long id;
     /** 所属方案 ID。 */
     public final long schemeId;
-    /** 在方案中的顺序，从 0 开始。 */
+    /** 方案内顺序，0 起、连续唯一。 */
     public final int orderIndex;
-    /** 手势类型。 */
+    /** 事件类型。 */
     public final GestureType type;
-    /** 轨迹点；CLICK/LONG_PRESS 只需 1 个点。 */
+    /** 轨迹点；WAIT 为空列表（不得为 null）。 */
     public final List<GesturePoint> points;
-    /** 手势持续时间（毫秒）。 */
+    /** 手势按压时长 / WAIT 等待时长（毫秒）。 */
     public final long durationMs;
-    /** 该事件连续触发次数，1~9999。 */
-    public final int repeatCount;
-    /** 执行本事件之前等待的秒数，0~3600。 */
+    /** 本事件执行前的等待秒数，取点自动生成。 */
     public final float delaySeconds;
-    /** 同一事件多次 repeat 之间的间隔（秒），默认 0。 */
-    public final float intervalSeconds;
-    /** 用户备注，可空。 */
-    public final String remark;
 
     public GestureEvent(long id, long schemeId, int orderIndex, GestureType type,
-                        List<GesturePoint> points, long durationMs, int repeatCount,
-                        float delaySeconds, float intervalSeconds, String remark) {
+                        List<GesturePoint> points, long durationMs, float delaySeconds) {
         this.id = id;
         this.schemeId = schemeId;
         this.orderIndex = orderIndex;
         this.type = type;
         this.points = points;
         this.durationMs = durationMs;
-        this.repeatCount = repeatCount;
         this.delaySeconds = delaySeconds;
-        this.intervalSeconds = intervalSeconds;
-        this.remark = remark;
     }
 }

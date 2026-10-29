@@ -16,7 +16,6 @@ import com.example.easytap.data.db.entity.SchemeEntity;
 import com.example.easytap.data.model.GestureEvent;
 import com.example.easytap.data.model.GesturePoint;
 import com.example.easytap.data.model.GestureType;
-import com.example.easytap.data.model.RepeatMode;
 import com.example.easytap.data.model.Scheme;
 
 import java.util.ArrayList;
@@ -27,12 +26,17 @@ import java.util.concurrent.ConcurrentHashMap;
 /** 方案仓库：封装 Room 读写与 Entity→Model 映射。所有写/同步读操作必须在 io 线程。 */
 public final class SchemeRepository {
     private static final String TAG = "SchemeRepository";
+    private static final int MAX_SCHEME_COUNT = 20;
 
-    /** 屏幕环境匹配结果（决策 4）。 */
+    /** 屏幕环境匹配结果。 */
     public enum ScreenMatch {
+        /** 可写入 / 可播放。 */
         MATCH,
+        /** 方向不同。 */
         MISMATCH_ORIENTATION,
+        /** 方向相同但分辨率不同。 */
         MISMATCH_SIZE,
+        /** recorded_* 为 0，无法判定 → 按 MATCH 放行。 */
         UNKNOWN
     }
 
@@ -58,7 +62,7 @@ public final class SchemeRepository {
         return sInstance;
     }
 
-    /** 观察方案列表（含 events）。Room LiveData，自动异步。 */
+    /** 观察方案列表（含 events）。Room LiveData，自动异步，按 created_at DESC。 */
     public LiveData<List<Scheme>> observeSchemes() {
         return Transformations.map(db.schemeDao().observeWithEvents(), this::toSchemes);
     }
@@ -74,13 +78,19 @@ public final class SchemeRepository {
         return swe == null ? null : toScheme(swe);
     }
 
-    /** 创建方案；自动写入 recorded_orientation/width/height（决策 4）。 */
+    /**
+     * 创建方案，内部写入当前屏幕的 recorded_*。
+     * 上限判定在此单点实现（R2）：已达 20 个返回 0，不写库。
+     * @return 新方案 id；0 = 已达上限。
+     */
     public long createScheme(String name) {
+        if (db.schemeDao().countSchemes() >= MAX_SCHEME_COUNT) {
+            LogX.w(TAG, "scheme limit reached");
+            return 0L;
+        }
         SchemeEntity e = new SchemeEntity();
-        e.name = name == null || name.isEmpty() ? "未命名方案" : name;
-        e.repeat_mode = RepeatMode.ONCE.name();
+        e.name = name;
         e.repeat_count = 1;
-        e.loop_interval_seconds = 0f;
         long now = System.currentTimeMillis();
         e.created_at = now;
         e.updated_at = now;
@@ -102,54 +112,45 @@ public final class SchemeRepository {
         TaskCenter.get(appCtx).refreshCurrent();
     }
 
-    /** 删除方案；若删的是当前任务，级联清空指针（04 §8 规则 2）。 */
+    /** 删除方案；若删的是当前任务，级联 TaskCenter.clear()。 */
     public void deleteScheme(long id) {
         db.schemeDao().deleteById(id);
         headerCache.remove(id);
-        // 指针回调放到主线程：删除是在 io 线程发起的，直接改 LiveData 会崩
-        Executors.main().post(() -> TaskCenter.get(appCtx).onSchemeDeleted(id));
-        LogX.i(TAG, "deleteScheme id=" + id);
+        if (TaskCenter.get(appCtx).currentId() == id) {
+            TaskCenter.get(appCtx).clear();
+        }
     }
 
     /** 全量覆盖 + orderIndex 重排（0..n-1 连续）。调用前须先 checkScreenMatch。 */
     public void saveEvents(long schemeId, List<GestureEvent> events) {
-        ScreenMatch m = checkScreenMatch(schemeId);
-        if (m == ScreenMatch.MISMATCH_ORIENTATION || m == ScreenMatch.MISMATCH_SIZE) {
-            throw new IllegalStateException("screen mismatch, refuse saveEvents");
-        }
+        assertMatch(schemeId);
         List<GestureEventEntity> list = new ArrayList<>();
-        int i = 0;
-        for (GestureEvent ev : events) {
-            list.add(toEntity(ev, schemeId, i++));
+        for (int i = 0; i < events.size(); i++) {
+            list.add(toEntity(events.get(i), schemeId, i));
         }
         db.gestureEventDao().replaceEvents(schemeId, list);
         touchUpdatedAt(schemeId);
         TaskCenter.get(appCtx).refreshCurrent();
-        LogX.i(TAG, "saveEvents scheme=" + schemeId + " count=" + list.size());
     }
 
-    /** 追加（录制/取点用），从 max(orderIndex)+1 开始。调用前须先 checkScreenMatch。 */
+    /** 追加事件（从 max(orderIndex)+1 开始）。调用前须先 checkScreenMatch。 */
     public void appendEvents(long schemeId, List<GestureEvent> events) {
-        ScreenMatch m = checkScreenMatch(schemeId);
-        if (m == ScreenMatch.MISMATCH_ORIENTATION || m == ScreenMatch.MISMATCH_SIZE) {
-            throw new IllegalStateException("screen mismatch, refuse appendEvents");
-        }
+        assertMatch(schemeId);
         int start = maxOrderIndex(schemeId) + 1;
-        int i = start;
-        for (GestureEvent ev : events) {
-            db.gestureEventDao().insert(toEntity(ev, schemeId, i++));
+        List<GestureEventEntity> list = new ArrayList<>();
+        for (int i = 0; i < events.size(); i++) {
+            list.add(toEntity(events.get(i), schemeId, start + i));
         }
+        db.gestureEventDao().insertAll(list);
         touchUpdatedAt(schemeId);
         TaskCenter.get(appCtx).refreshCurrent();
-        LogX.i(TAG, "appendEvents scheme=" + schemeId + " count=" + events.size());
     }
 
-    public void updateSchemeConfig(long id, RepeatMode mode, int count, float loopIntervalSec) {
+    /** 更新循环次数；调用方 clamp 到 1~99，本方法内部再 clamp 一次。 */
+    public void updateSchemeCount(long id, int count) {
         SchemeEntity e = db.schemeDao().loadById(id);
         if (e == null) return;
-        e.repeat_mode = mode == null ? RepeatMode.ONCE.name() : mode.name();
-        e.repeat_count = Math.max(1, count);
-        e.loop_interval_seconds = loopIntervalSec;
+        e.repeat_count = Math.max(1, Math.min(99, count));
         e.updated_at = System.currentTimeMillis();
         db.schemeDao().update(e);
         TaskCenter.get(appCtx).refreshCurrent();
@@ -162,29 +163,10 @@ public final class SchemeRepository {
         db.schemeDao().update(e);
     }
 
-    /** @deprecated 录制追加目标已统一为 TaskCenter.current()，仅保留供历史排序参考。 */
-    @Deprecated
-    public Scheme lastUsedScheme() {
-        List<SchemeWithEvents> all = db.schemeDao().loadAllWithEvents();
-        if (all.isEmpty()) return null;
-        Scheme latest = null;
-        long maxRun = -1;
-        for (SchemeWithEvents swe : all) {
-            if (swe.scheme.last_run_at > maxRun) {
-                maxRun = swe.scheme.last_run_at;
-                latest = toScheme(swe);
-            }
-        }
-        return latest;
-    }
-
-    /**
-     * 判断当前屏幕是否与方案录入环境匹配。只读、主线程安全（读内存头缓存，不查库）。
-     */
+    /** 判断当前屏幕是否与方案录入环境匹配。只读、主线程安全（读内存头缓存，不查库）。 */
     public ScreenMatch checkScreenMatch(long schemeId) {
         int[] h = headerCache.get(schemeId);
         if (h == null) {
-            // 缓存未命中：尝试从 DB 加载头信息（后台线程才可调用）
             LogX.w(TAG, "header cache miss for scheme " + schemeId);
             return ScreenMatch.UNKNOWN;
         }
@@ -196,11 +178,6 @@ public final class SchemeRepository {
         int curH = ScreenMetrics.displayHeight(appCtx);
         if ((recW != 0 && recW != curW) || (recH != 0 && recH != curH)) return ScreenMatch.MISMATCH_SIZE;
         return ScreenMatch.MATCH;
-    }
-
-    /** 供 TaskCenter 删除方案后清理缓存（由 deleteScheme 内部调用）。 */
-    void onSchemeDeleted(long id) {
-        headerCache.remove(id);
     }
 
     // ---------- Mapper ----------
@@ -225,15 +202,14 @@ public final class SchemeRepository {
             }
         }
         cacheHeader(se.id, se.recorded_orientation, se.recorded_width, se.recorded_height);
-        return new Scheme(se.id, se.name, Converters.toRepeatMode(se.repeat_mode), se.repeat_count,
-                se.loop_interval_seconds, se.created_at, se.updated_at, se.last_run_at,
-                se.recorded_orientation, se.recorded_width, se.recorded_height, events);
+        return new Scheme(se.id, se.name, se.repeat_count, se.created_at, se.updated_at,
+                se.last_run_at, se.recorded_orientation, se.recorded_width, se.recorded_height, events);
     }
 
     private GestureEvent toEvent(GestureEventEntity ee) {
         List<GesturePoint> points = Converters.toPointList(ee.points_json);
         return new GestureEvent(ee.id, ee.scheme_id, ee.order_index, Converters.toGestureType(ee.type),
-                points, ee.duration_ms, ee.repeat_count, ee.delay_seconds, ee.interval_seconds, ee.remark);
+                points, ee.duration_ms, ee.delay_seconds);
     }
 
     private GestureEventEntity toEntity(GestureEvent ev, long schemeId, int orderIndex) {
@@ -243,10 +219,7 @@ public final class SchemeRepository {
         ee.type = Converters.fromGestureType(ev.type);
         ee.points_json = Converters.fromPointList(ev.points);
         ee.duration_ms = ev.durationMs;
-        ee.repeat_count = ev.repeatCount;
         ee.delay_seconds = ev.delaySeconds;
-        ee.interval_seconds = ev.intervalSeconds;
-        ee.remark = ev.remark;
         return ee;
     }
 
@@ -264,6 +237,13 @@ public final class SchemeRepository {
         if (e != null) {
             e.updated_at = System.currentTimeMillis();
             db.schemeDao().update(e);
+        }
+    }
+
+    private void assertMatch(long schemeId) {
+        ScreenMatch m = checkScreenMatch(schemeId);
+        if (m == ScreenMatch.MISMATCH_ORIENTATION || m == ScreenMatch.MISMATCH_SIZE) {
+            throw new IllegalStateException("screen mismatch, refuse write");
         }
     }
 

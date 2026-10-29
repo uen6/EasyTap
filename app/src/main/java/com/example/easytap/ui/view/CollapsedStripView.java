@@ -1,16 +1,22 @@
 package com.example.easytap.ui.view;
 
-import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Path;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.MotionEvent;
 import android.view.View;
 
-/** 悬浮窗收起态：44dp 圆球，可拖动、可点击展开、录制中态为红色脉冲圆点。 */
-public final class CollapsedBallView extends View {
+import androidx.core.content.ContextCompat;
+
+import com.example.easytap.R;
+
+/**
+ * 悬浮窗收起态：8×44dp 圆角长条，热区 24×56dp，可拖动、可点击展开。
+ * 视觉内容在热区中心绘制，四周用透明边距放大可点击区域。
+ */
+public final class CollapsedStripView extends View {
 
     public interface Listener {
         void onClick();
@@ -24,63 +30,46 @@ public final class CollapsedBallView extends View {
 
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint iconPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable fadeTask = () -> setAlpha(0.55f);
+
     private Listener listener;
-    private boolean recording = false;
     private float downX, downY;
     private int lastX, lastY;
     private boolean dragging = false;
-    private ValueAnimator pulse;
 
-    public CollapsedBallView(Context ctx) {
+    public CollapsedStripView(Context ctx) {
         super(ctx);
-        fillPaint.setColor(0xE61F2126);
-        strokePaint.setColor(0xFF4F7CFF);
+        fillPaint.setColor(ContextCompat.getColor(ctx, R.color.float_strip_bg));
+        strokePaint.setColor(ContextCompat.getColor(ctx, R.color.color_primary));
         strokePaint.setStyle(Paint.Style.STROKE);
         strokePaint.setStrokeWidth(dp(1));
-        iconPaint.setColor(Color.WHITE);
+        linePaint.setColor(ContextCompat.getColor(ctx, R.color.color_primary));
+        linePaint.setStrokeWidth(dp(2));
+        linePaint.setStrokeCap(Paint.Cap.ROUND);
     }
 
     public void setListener(Listener l) {
         this.listener = l;
     }
 
-    public void setRecording(boolean r) {
-        this.recording = r;
-        if (r) {
-            startPulse();
-        } else {
-            stopPulse();
-        }
-        invalidate();
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        // 热区 24×56dp，视觉内容（8×44dp）居中绘制
+        setMeasuredDimension(dp(24), dp(56));
     }
 
-    private void startPulse() {
-        if (pulse != null) return;
-        pulse = ValueAnimator.ofFloat(1.0f, 1.15f, 1.0f);
-        pulse.setDuration(1200);
-        pulse.setRepeatCount(ValueAnimator.INFINITE);
-        pulse.addUpdateListener(a -> {
-            float s = (float) a.getAnimatedValue();
-            setScaleX(s);
-            setScaleY(s);
-        });
-        pulse.start();
-    }
-
-    private void stopPulse() {
-        if (pulse != null) {
-            pulse.cancel();
-            pulse = null;
-        }
-        setScaleX(1f);
-        setScaleY(1f);
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        handler.postDelayed(fadeTask, 3000);
     }
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
-        stopPulse();
+        handler.removeCallbacks(fadeTask);
     }
 
     @Override
@@ -93,6 +82,7 @@ public final class CollapsedBallView extends View {
                 lastY = (int) ev.getRawY();
                 dragging = false;
                 setAlpha(1f);
+                handler.removeCallbacks(fadeTask);
                 return true;
             case MotionEvent.ACTION_MOVE: {
                 int dx = (int) (ev.getRawX() - lastX);
@@ -111,6 +101,7 @@ public final class CollapsedBallView extends View {
             }
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
+                handler.postDelayed(fadeTask, 3000);
                 if (dragging) {
                     if (listener != null) listener.onDragEnd();
                 } else {
@@ -125,21 +116,18 @@ public final class CollapsedBallView extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        float r = getWidth() / 2f;
-        canvas.drawCircle(r, r, r - dp(1), fillPaint);
-        canvas.drawCircle(r, r, r - dp(1), strokePaint);
-        if (recording) {
-            iconPaint.setColor(0xFFFF3B30);
-            canvas.drawCircle(r, r, dp(9), iconPaint);
-        } else {
-            iconPaint.setColor(Color.WHITE);
-            Path tri = new Path();
-            tri.moveTo(r - dp(6), r - dp(10));
-            tri.lineTo(r - dp(6), r + dp(10));
-            tri.lineTo(r + dp(11), r);
-            tri.close();
-            canvas.drawPath(tri, iconPaint);
-        }
+        // 视觉内容 8×44dp，居中绘制在热区内
+        float cw = dp(8);
+        float ch = dp(44);
+        float left = (getWidth() - cw) / 2f;
+        float top = (getHeight() - ch) / 2f;
+        float radius = dp(4);
+        canvas.drawRoundRect(left, top, left + cw, top + ch, radius, radius, fillPaint);
+        canvas.drawRoundRect(left, top, left + cw, top + ch, radius, radius, strokePaint);
+        // 中间一条主色竖线
+        float cx = getWidth() / 2f;
+        float lineH = dp(16);
+        canvas.drawLine(cx, getHeight() / 2f - lineH / 2f, cx, getHeight() / 2f + lineH / 2f, linePaint);
     }
 
     private int dp(int v) {

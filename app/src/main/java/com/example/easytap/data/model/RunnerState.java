@@ -1,12 +1,16 @@
 package com.example.easytap.data.model;
 
-/** 进程内播放状态（不做持久化），经 SchemeExecutor.state() 以 LiveData 暴露。 */
+/** 进程内播放状态（不持久化），经 SchemeExecutor.state() 以 LiveData 暴露。 */
 public final class RunnerState {
     public final boolean running;
+    /** 0 = 无。 */
     public final long runningSchemeId;
+    /** 1-based；未运行 = 0。 */
     public final int currentRound;
+    /** 0-based；未运行 = -1。 */
     public final int currentEventIndex;
     public final int totalEvents;
+    /** 失败原因等，已格式化的用户可见文本。 */
     public final String hint;
 
     private RunnerState(boolean running, long schemeId, int round, int eventIndex,
@@ -40,6 +44,7 @@ public final class RunnerState {
         return new RunnerState(running, runningSchemeId, currentRound, currentEventIndex, totalEvents, hint);
     }
 
+    /** 停止态：保留 hint 供 UI 展示失败原因，不清空。 */
     public static RunnerState stopped(String hint) {
         return new RunnerState(false, 0, 0, -1, 0, hint);
     }

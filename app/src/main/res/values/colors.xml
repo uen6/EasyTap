@@ -7,13 +7,14 @@
     <color name="color_state_warn">#F59E0B</color>
     <color name="color_state_danger">#EF4444</color>
     <color name="color_bg_page">#F5F7FA</color>
-    <color name="color_bg_page_dark">#121418</color>
     <color name="white">#FFFFFFFF</color>
     <color name="black">#FF000000</color>
+    <color name="text_primary">#1F2126</color>
+    <color name="text_secondary">#888888</color>
+    <color name="card_bg">#FFFFFFFF</color>
     <color name="float_panel_bg">#CC1F2126</color>
-    <color name="float_ball_bg">#E61F2126</color>
+    <color name="float_strip_bg">#E61F2126</color>
     <color name="float_text_label">#99FFFFFF</color>
     <color name="float_text_value">#FFFFFFFF</color>
     <color name="pick_mask">#4D000000</color>
-    <color name="rec_bar_bg">#CC000000</color>
 </resources>

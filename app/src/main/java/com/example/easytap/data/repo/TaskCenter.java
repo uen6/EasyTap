@@ -134,13 +134,6 @@ public final class TaskCenter {
         });
     }
 
-    /** 由 SchemeRepository.deleteScheme 调用：若删的是当前任务则清零。 */
-    void onSchemeDeleted(long id) {
-        if (currentId == id) {
-            clear();
-        }
-    }
-
     // ---------- 悬浮球开关与悬浮窗状态 ----------
 
     public boolean floatBallEnabled() {

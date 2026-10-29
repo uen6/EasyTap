@@ -6,12 +6,13 @@
     android:orientation="horizontal"
     android:gravity="center_vertical"
     android:padding="12dp"
-    android:background="@color/white">
+    android:layout_marginBottom="4dp"
+    android:background="@drawable/bg_item_card">
 
     <View
         android:id="@+id/dot"
-        android:layout_width="6dp"
-        android:layout_height="6dp"
+        android:layout_width="8dp"
+        android:layout_height="8dp"
         android:background="@drawable/bg_dot"
         android:visibility="gone" />
 
@@ -28,6 +29,7 @@
             android:layout_height="wrap_content"
             android:textSize="16sp"
             android:textStyle="bold"
+            android:textColor="@color/text_primary"
             android:singleLine="true"
             android:ellipsize="end" />
 
@@ -36,27 +38,30 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:textSize="12sp"
-            android:textColor="#888888" />
+            android:textColor="@color/text_secondary" />
     </LinearLayout>
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btnLoad"
         android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:minWidth="0dp"
-        android:insetLeft="8dp"
-        android:insetRight="8dp"
-        android:text="@string/scheme_load"
+        android:layout_height="36dp"
+        android:minWidth="44dp"
+        android:minHeight="36dp"
+        android:insetLeft="0dp"
+        android:insetRight="0dp"
+        android:text="@string/scheme_action_load"
         style="@style/Widget.Material3.Button.TextButton" />
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btnDelete"
         android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:minWidth="0dp"
-        android:insetLeft="8dp"
-        android:insetRight="8dp"
-        android:text="@string/scheme_delete"
+        android:layout_height="36dp"
+        android:minWidth="44dp"
+        android:minHeight="36dp"
+        android:insetLeft="0dp"
+        android:insetRight="0dp"
+        android:layout_marginStart="8dp"
+        android:text="@string/scheme_action_delete"
         android:textColor="@color/color_state_danger"
         style="@style/Widget.Material3.Button.TextButton" />
 </LinearLayout>

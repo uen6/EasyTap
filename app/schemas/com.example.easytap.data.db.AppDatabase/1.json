@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "7ab59c7303bc9fdb950dce4dc328a232",
+    "identityHash": "6b815b37fd9b6f0596d48c7ff8fbc241",
     "entities": [
       {
         "tableName": "schemes",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `repeat_mode` TEXT NOT NULL, `repeat_count` INTEGER NOT NULL, `loop_interval_seconds` REAL NOT NULL, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `last_run_at` INTEGER NOT NULL, `recorded_orientation` INTEGER NOT NULL, `recorded_width` INTEGER NOT NULL, `recorded_height` INTEGER NOT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `repeat_count` INTEGER NOT NULL, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `last_run_at` INTEGER NOT NULL, `recorded_orientation` INTEGER NOT NULL, `recorded_width` INTEGER NOT NULL, `recorded_height` INTEGER NOT NULL)",
         "fields": [
           {
             "fieldPath": "id",
@@ -21,21 +21,9 @@
             "notNull": true
           },
           {
-            "fieldPath": "repeat_mode",
-            "columnName": "repeat_mode",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
             "fieldPath": "repeat_count",
             "columnName": "repeat_count",
             "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "loop_interval_seconds",
-            "columnName": "loop_interval_seconds",
-            "affinity": "REAL",
             "notNull": true
           },
           {
@@ -86,7 +74,7 @@
       },
       {
         "tableName": "gesture_events",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `scheme_id` INTEGER NOT NULL, `order_index` INTEGER NOT NULL, `type` TEXT NOT NULL, `points_json` TEXT NOT NULL, `duration_ms` INTEGER NOT NULL, `repeat_count` INTEGER NOT NULL, `delay_seconds` REAL NOT NULL, `interval_seconds` REAL NOT NULL, `remark` TEXT, FOREIGN KEY(`scheme_id`) REFERENCES `schemes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `scheme_id` INTEGER NOT NULL, `order_index` INTEGER NOT NULL, `type` TEXT NOT NULL, `points_json` TEXT NOT NULL, `duration_ms` INTEGER NOT NULL, `delay_seconds` REAL NOT NULL, FOREIGN KEY(`scheme_id`) REFERENCES `schemes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -125,28 +113,10 @@
             "notNull": true
           },
           {
-            "fieldPath": "repeat_count",
-            "columnName": "repeat_count",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
             "fieldPath": "delay_seconds",
             "columnName": "delay_seconds",
             "affinity": "REAL",
             "notNull": true
-          },
-          {
-            "fieldPath": "interval_seconds",
-            "columnName": "interval_seconds",
-            "affinity": "REAL",
-            "notNull": true
-          },
-          {
-            "fieldPath": "remark",
-            "columnName": "remark",
-            "affinity": "TEXT",
-            "notNull": false
           }
         ],
         "primaryKey": {
@@ -184,7 +154,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '7ab59c7303bc9fdb950dce4dc328a232')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '6b815b37fd9b6f0596d48c7ff8fbc241')"
     ]
   }
 }

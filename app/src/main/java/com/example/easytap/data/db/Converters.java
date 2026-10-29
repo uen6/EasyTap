@@ -5,7 +5,6 @@ import androidx.room.TypeConverter;
 import com.example.easytap.core.LogX;
 import com.example.easytap.data.model.GesturePoint;
 import com.example.easytap.data.model.GestureType;
-import com.example.easytap.data.model.RepeatMode;
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 
@@ -51,22 +50,6 @@ public class Converters {
         } catch (IllegalArgumentException e) {
             LogX.w(TAG, "unknown gesture type, fallback to CLICK: " + raw);
             return GestureType.CLICK;
-        }
-    }
-
-    @TypeConverter
-    public static String fromRepeatMode(RepeatMode m) {
-        return m == null ? RepeatMode.ONCE.name() : m.name();
-    }
-
-    @TypeConverter
-    public static RepeatMode toRepeatMode(String raw) {
-        if (raw == null || raw.isEmpty()) return RepeatMode.ONCE;
-        try {
-            return RepeatMode.valueOf(raw);
-        } catch (IllegalArgumentException e) {
-            LogX.w(TAG, "unknown repeat mode, fallback to ONCE: " + raw);
-            return RepeatMode.ONCE;
         }
     }
 }

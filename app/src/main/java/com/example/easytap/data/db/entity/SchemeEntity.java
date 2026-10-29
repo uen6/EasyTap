@@ -13,12 +13,7 @@ public class SchemeEntity {
     @NonNull
     public String name;
 
-    @NonNull
-    public String repeat_mode;
-
     public int repeat_count = 1;
-
-    public float loop_interval_seconds = 0f;
 
     public long created_at;
 

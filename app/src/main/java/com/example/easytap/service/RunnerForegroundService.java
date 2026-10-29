@@ -14,35 +14,40 @@ import android.os.IBinder;
 
 import androidx.core.app.NotificationCompat;
 
+import com.example.easytap.R;
 import com.example.easytap.core.LogX;
 import com.example.easytap.engine.SchemeExecutor;
 
-/** 播放前台服务：显示"正在执行：方案名 · 第 N 轮"通知，带「停止」Action。 */
+/** 播放前台服务：显示「正在执行：方案名 · 第 N 轮」通知，带「停止」Action。 */
 public final class RunnerForegroundService extends Service {
     private static final String TAG = "RunnerForegroundService";
     private static final String CHANNEL_ID = "easytap_runner";
     private static final int NOTIF_ID = 1001;
-    private static final String EXTRA_NAME = "name";
-    private static final String EXTRA_HINT = "hint";
+    private static final String EXTRA_TITLE = "title";
 
     @Override
     public IBinder onBind(Intent intent) {
         return null;
     }
 
+    /** 启动并显示 notif_runner_title（第 1 轮），带「停止」Action。 */
     public static void start(Context ctx, String schemeName) {
+        String title = ctx.getString(R.string.notif_runner_title, schemeName, 1);
         Intent it = new Intent(ctx, RunnerForegroundService.class);
-        it.putExtra(EXTRA_NAME, schemeName);
+        it.putExtra(EXTRA_TITLE, title);
         startInternal(ctx, it);
     }
 
-    public static void updateProgress(Context ctx, String hint) {
+    /** 更新通知标题（轮次变化）。 */
+    public static void updateProgress(Context ctx, String title) {
         Intent it = new Intent(ctx, RunnerForegroundService.class);
-        it.putExtra(EXTRA_HINT, hint);
+        it.putExtra(EXTRA_TITLE, title);
         startInternal(ctx, it);
     }
 
+    /** 停止并取消通知。 */
     public static void stop(Context ctx) {
+        if (ctx == null) return;
         try {
             ctx.stopService(new Intent(ctx, RunnerForegroundService.class));
         } catch (Exception e) {
@@ -65,9 +70,11 @@ public final class RunnerForegroundService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         createChannel();
-        String name = intent != null ? intent.getStringExtra(EXTRA_NAME) : null;
-        String hint = intent != null ? intent.getStringExtra(EXTRA_HINT) : null;
-        Notification n = buildNotification(name, hint);
+        String title = intent != null ? intent.getStringExtra(EXTRA_TITLE) : null;
+        if (title == null || title.isEmpty()) {
+            title = getString(R.string.notif_runner_title, "", 1);
+        }
+        Notification n = buildNotification(title);
         try {
             if (Build.VERSION.SDK_INT >= 34) {
                 startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
@@ -89,17 +96,14 @@ public final class RunnerForegroundService extends Service {
     private void createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel ch = new NotificationChannel(
-                    CHANNEL_ID, "播放", NotificationManager.IMPORTANCE_LOW);
+                    CHANNEL_ID, getString(R.string.notif_channel_runner), NotificationManager.IMPORTANCE_LOW);
             ch.setShowBadge(false);
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             if (nm != null) nm.createNotificationChannel(ch);
         }
     }
 
-    private Notification buildNotification(String name, String hint) {
-        String title = (name == null || name.isEmpty()) ? "正在执行" : "正在执行：" + name;
-        String text = (hint == null || hint.isEmpty()) ? "第 1 轮" : hint;
-
+    private Notification buildNotification(String title) {
         Intent stopIntent = new Intent(this, StopActionReceiver.class);
         PendingIntent stopPi = PendingIntent.getBroadcast(this, 0, stopIntent,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
@@ -107,9 +111,8 @@ public final class RunnerForegroundService extends Service {
         NotificationCompat.Builder b = new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_media_play)
                 .setContentTitle(title)
-                .setContentText(text)
                 .setOngoing(true)
-                .addAction(0, "停止", stopPi);
+                .addAction(0, getString(R.string.notif_action_stop), stopPi);
         return b.build();
     }
 

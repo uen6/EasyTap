@@ -1,8 +1,11 @@
 package com.example.easytap.data.model;
 
-/** 手势类型。v3 已删除 DOUBLE_CLICK（决策 7）。 */
+/** 手势事件类型。 */
 public enum GestureType {
-    CLICK,       // 点击：按下→抬起，位移小、时长短
-    LONG_PRESS,  // 长按：按下→保持→抬起
-    SWIPE        // 滑动：按下→移动（多点）→抬起
+    /** 点击：单点，durationMs 固定 80。 */
+    CLICK,
+    /** 滑动：起点 + 终点，durationMs 为拖动时长。 */
+    SWIPE,
+    /** 等待：无轨迹点，durationMs 即等待毫秒。 */
+    WAIT
 }

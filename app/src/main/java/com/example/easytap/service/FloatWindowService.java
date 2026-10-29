@@ -24,7 +24,6 @@ import com.example.easytap.core.Executors;
 import com.example.easytap.core.LogX;
 import com.example.easytap.core.ScreenMetrics;
 import com.example.easytap.data.model.GestureEvent;
-import com.example.easytap.data.model.RepeatMode;
 import com.example.easytap.data.model.RunnerState;
 import com.example.easytap.data.model.Scheme;
 import com.example.easytap.data.repo.SchemeRepository;
@@ -32,31 +31,32 @@ import com.example.easytap.data.repo.TaskCenter;
 import com.example.easytap.engine.SchemeExecutor;
 import com.example.easytap.permission.PermissionCenter;
 import com.example.easytap.record.PointPicker;
-import com.example.easytap.record.TouchRecorder;
-import com.example.easytap.ui.view.CollapsedBallView;
+import com.example.easytap.ui.view.CollapsedStripView;
 import com.example.easytap.ui.view.FloatPanelView;
 
 import java.util.List;
 
-/** 悬浮窗服务：管理展开面板 / 收起圆球 / 录制中态的显示与切换。 */
+/** 悬浮窗服务：管理展开面板 / 收起长条的显示与切换。 */
 public final class FloatWindowService extends Service {
     private static final String TAG = "FloatWindowService";
     private static final String CHANNEL_ID = "easytap_float";
     private static final int NOTIF_ID = 1002;
-    /** 面板 8 秒无操作自动收起为圆球（06-ui-testing §4.1）。 */
+    /** 面板 8 秒无操作自动收起为长条。 */
     private static final long AUTO_COLLAPSE_MS = 8000L;
 
     private static FloatWindowService sInstance;
 
     private WindowManager wm;
     private FloatPanelView panelView;
-    private CollapsedBallView ballView;
+    private CollapsedStripView stripView;
     private boolean showing = false;
-    private boolean recordingState = false;
     private Context appCtx;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private int dragDx = 0;
+    private int dragDy = 0;
+
     private final Runnable autoCollapseTask = () -> {
-        if (!showing || recordingState) return;
+        if (!showing) return;
         if (TaskCenter.get(appCtx).panelCollapsed()) return;
         TaskCenter.get(appCtx).setPanelCollapsed(true);
         renderCurrent();
@@ -68,8 +68,7 @@ public final class FloatWindowService extends Service {
     public static void show(Context ctx) {
         if (!TaskCenter.get(ctx).floatBallEnabled()) return;
         if (!PermissionCenter.canDrawOverlays(ctx)) return;
-        // 取点 / 录制期间互斥，避免面板压在取点层或采集层之上
-        if (SchemeExecutor.isPicking() || SchemeExecutor.isRecording()) return;
+        if (PointPicker.isPicking()) return;
         Intent it = new Intent(ctx, FloatWindowService.class);
         try {
             if (Build.VERSION.SDK_INT >= 26) {
@@ -100,21 +99,9 @@ public final class FloatWindowService extends Service {
         return sInstance != null && sInstance.showing;
     }
 
+    /** 以 specialUse 前台服务保活（渠道 easytap_float）。 */
     public static void startForegroundSelf(Context ctx) {
         show(ctx);
-    }
-
-    public static void showRecordingState(Context ctx) {
-        if (sInstance != null && sInstance.showing) {
-            sInstance.switchToRecording();
-        }
-    }
-
-    public static void exitRecordingState(Context ctx) {
-        if (sInstance != null) {
-            sInstance.recordingState = false;
-            sInstance.renderCurrent();
-        }
     }
 
     // ---------- 生命周期 ----------
@@ -130,7 +117,7 @@ public final class FloatWindowService extends Service {
         sInstance = this;
         appCtx = getApplicationContext();
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
-        buildPanelAndBall();
+        buildViews();
         currentIdObserver = id -> refreshPanel();
         TaskCenter.get(appCtx).currentIdLive().observeForever(currentIdObserver);
     }
@@ -139,9 +126,9 @@ public final class FloatWindowService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         createChannel();
         Notification n = new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_media_play)
+                .setSmallIcon(android.R.drawable.ic_menu_view)
                 .setContentTitle(getString(R.string.app_name))
-                .setContentText(getString(R.string.float_ball_switch))
+                .setContentText(getString(R.string.notif_channel_float))
                 .setOngoing(true)
                 .build();
         try {
@@ -176,7 +163,7 @@ public final class FloatWindowService extends Service {
 
     // ---------- 视图 ----------
 
-    private void buildPanelAndBall() {
+    private void buildViews() {
         panelView = new FloatPanelView(appCtx);
         panelView.setActionListener(new FloatPanelView.ActionListener() {
             @Override
@@ -192,11 +179,6 @@ public final class FloatWindowService extends Service {
             }
 
             @Override
-            public void onRecord() {
-                onPanelRecord();
-            }
-
-            @Override
             public void onEditPoints() {
                 onPanelEditPoints();
             }
@@ -209,20 +191,13 @@ public final class FloatWindowService extends Service {
 
             @Override
             public void onClose() {
-                // 仅隐藏本次；全局开关不变（下次退出 App 仍会出现）
                 hide(appCtx);
             }
         });
         panelView.setLoopListener(count -> {
             long id = TaskCenter.get(appCtx).currentId();
             if (id == 0) return;
-            Executors.io().execute(() -> {
-                SchemeRepository repo = SchemeRepository.get(appCtx);
-                Scheme cur = repo.loadScheme(id);
-                if (cur == null) return;
-                RepeatMode mode = count <= 1 ? RepeatMode.ONCE : RepeatMode.COUNT;
-                repo.updateSchemeConfig(id, mode, count, cur.loopIntervalSeconds);
-            });
+            Executors.io().execute(() -> SchemeRepository.get(appCtx).updateSchemeCount(id, count));
             scheduleAutoCollapse();
         });
         panelView.setDragListener(new FloatPanelView.DragListener() {
@@ -249,14 +224,14 @@ public final class FloatWindowService extends Service {
             public void onSchemeSelected(long schemeId) {
                 if (schemeId == TaskCenter.get(appCtx).currentId()) {
                     panelView.hideSchemeList();
-                    toast(R.string.toast_already_current);
+                    toast(R.string.scheme_current_already);
                     scheduleAutoCollapse();
                     return;
                 }
                 TaskCenter.get(appCtx).load(schemeId);
                 panelView.hideSchemeList();
                 refreshPanel();
-                toast(R.string.toast_loaded);
+                toast(R.string.scheme_switched);
                 scheduleAutoCollapse();
             }
 
@@ -266,66 +241,52 @@ public final class FloatWindowService extends Service {
             }
         });
 
-        ballView = new CollapsedBallView(appCtx);
-        ballView.setListener(new CollapsedBallView.Listener() {
+        stripView = new CollapsedStripView(appCtx);
+        stripView.setListener(new CollapsedStripView.Listener() {
             @Override
             public void onClick() {
-                if (recordingState) {
-                    TouchRecorder.get().stop();
-                    return;
-                }
                 TaskCenter.get(appCtx).setPanelCollapsed(false);
                 renderCurrent();
             }
 
             @Override
             public void onDragStart() {
+                dragDx = 0;
+                dragDy = 0;
             }
 
             @Override
             public void onDrag(int dx, int dy) {
+                dragDx += dx;
+                dragDy += dy;
                 moveCurrentBy(dx, dy);
             }
 
             @Override
             public void onDragEnd() {
+                if (shouldCloseByDrag()) {
+                    hide(appCtx);
+                    toast(R.string.float_closed);
+                    return;
+                }
                 snapToEdge();
             }
         });
 
-        // 状态监听
         SchemeExecutor.get().setStateListener(this::onRunnerState);
     }
 
     private void renderCurrent() {
         if (!showing) return;
         removeViewSafe();
-        if (recordingState) {
-            switchToRecording();
-            return;
-        }
         if (TaskCenter.get(appCtx).panelCollapsed()) {
-            showBall();
+            showStrip();
         } else {
             showPanel();
         }
     }
 
-    private void switchToRecording() {
-        // 幂等：已在录制态时不要重复 addView，否则 WindowManager 会抛 "child already has a parent"
-        if (recordingState && ballView.getParent() != null) return;
-        handler.removeCallbacks(autoCollapseTask);
-        removeViewSafe();
-        recordingState = true;
-        ballView.setRecording(true);
-        int d = dp(44);
-        WindowManager.LayoutParams lp = buildParams(d, d);
-        positionParams(lp, d, d);
-        addViewSafe(ballView, lp);
-    }
-
     private void showPanel() {
-        ballView.setRecording(false);
         int w = dp(232);
         WindowManager.LayoutParams lp = buildParams(w, WindowManager.LayoutParams.WRAP_CONTENT);
         positionParams(lp, w, -1);
@@ -334,12 +295,12 @@ public final class FloatWindowService extends Service {
         scheduleAutoCollapse();
     }
 
-    private void showBall() {
-        ballView.setRecording(false);
-        int d = dp(44);
-        WindowManager.LayoutParams lp = buildParams(d, d);
-        positionParams(lp, d, d);
-        addViewSafe(ballView, lp);
+    private void showStrip() {
+        int w = dp(24);
+        int h = dp(56);
+        WindowManager.LayoutParams lp = buildParams(w, h);
+        positionParams(lp, w, h);
+        addViewSafe(stripView, lp);
     }
 
     private void scheduleAutoCollapse() {
@@ -359,28 +320,25 @@ public final class FloatWindowService extends Service {
     }
 
     private void refreshPanel() {
-        if (panelView == null || recordingState) return;
+        if (panelView == null) return;
         long id = TaskCenter.get(appCtx).currentId();
         Scheme cur = TaskCenter.get(appCtx).current();
         // 快照可能还是上一个任务的（load 是异步读库），id 不一致时以库为准重建
         if (cur == null || cur.id != id) {
-            panelView.renderTask(null, 1, false);
+            panelView.renderTask(null, 1);
             if (id != 0) {
                 Executors.io().execute(() -> {
                     Scheme s = SchemeRepository.get(appCtx).loadScheme(id);
                     if (s != null) {
                         Executors.main().post(() -> {
-                            if (panelView != null && !recordingState) {
-                                panelView.renderTask(s.name, s.repeatCount,
-                                        s.repeatMode == RepeatMode.INFINITE);
-                            }
+                            if (panelView != null) panelView.renderTask(s.name, s.repeatCount);
                         });
                     }
                 });
             }
             return;
         }
-        panelView.renderTask(cur.name, cur.repeatCount, cur.repeatMode == RepeatMode.INFINITE);
+        panelView.renderTask(cur.name, cur.repeatCount);
     }
 
     // ---------- 按钮行为 ----------
@@ -388,110 +346,37 @@ public final class FloatWindowService extends Service {
     private void onPanelStart() {
         long id = TaskCenter.get(appCtx).currentId();
         if (id == 0) {
-            toast(R.string.toast_please_load_scheme);
+            toast(R.string.float_no_current_hint);
             return;
         }
         if (!PermissionCenter.get(appCtx).current().canRun()) {
-            toast(R.string.toast_please_enable_a11y);
+            toast(R.string.perm_a11y_missing);
             return;
         }
-        if (SchemeExecutor.isRecording()) {
-            toast(R.string.toast_please_end_record);
-            return;
-        }
-        if (SchemeExecutor.isPicking()) {
-            toast(R.string.toast_please_end_pick);
-            return;
-        }
-        if (!SchemeExecutor.get().start(appCtx, id)) {
-            toast(R.string.toast_please_enable_a11y);
-        }
-    }
-
-    private void onPanelRecord() {
-        final long id = TaskCenter.get(appCtx).currentId();
-        if (id == 0) {
-            toast(R.string.toast_please_load_scheme);
-            return;
-        }
-        if (!PermissionCenter.canDrawOverlays(appCtx)) {
-            toast(R.string.toast_please_grant_overlay);
-            return;
-        }
-        if (SchemeExecutor.get().isRunning()) {
-            toast(R.string.toast_please_end_record);
-            return;
-        }
-        if (SchemeExecutor.isPicking()) {
-            toast(R.string.toast_please_end_pick);
-            return;
-        }
-        boolean ok = TouchRecorder.get().start(appCtx, new TouchRecorder.RecordCallback() {
-            @Override
-            public void onGestureCountChanged(int count) {
-            }
-
-            @Override
-            public void onFinished(List<GestureEvent> events) {
-                onRecordFinished(id, events);
-            }
-        });
-        if (ok) {
-            switchToRecording();
-        } else {
-            toast(R.string.toast_please_grant_overlay);
-        }
-    }
-
-    /** 录制结束后追加到当前任务，并恢复悬浮窗。 */
-    private void onRecordFinished(long schemeId, List<GestureEvent> events) {
-        recordingState = false;
-        if (events == null || events.isEmpty()) {
-            toast(R.string.toast_record_empty);
-            restoreAfterOverlay();
-            return;
-        }
-        Executors.io().execute(() -> {
-            SchemeRepository repo = SchemeRepository.get(appCtx);
-            SchemeRepository.ScreenMatch m = repo.checkScreenMatch(schemeId);
-            if (m == SchemeRepository.ScreenMatch.MISMATCH_ORIENTATION
-                    || m == SchemeRepository.ScreenMatch.MISMATCH_SIZE) {
-                Executors.main().post(() -> {
-                    toast(R.string.toast_screen_mismatch);
-                    restoreAfterOverlay();
-                });
-                return;
-            }
-            repo.appendEvents(schemeId, events);
-            Executors.main().post(() -> {
-                toast(R.string.toast_recorded);
-                restoreAfterOverlay();
-            });
-        });
+        SchemeExecutor.get().start(appCtx, id);
     }
 
     private void onPanelEditPoints() {
         final long id = TaskCenter.get(appCtx).currentId();
         if (id == 0) {
-            toast(R.string.toast_please_load_scheme);
+            toast(R.string.float_no_current_hint);
             return;
         }
         if (!PermissionCenter.canDrawOverlays(appCtx)) {
-            toast(R.string.toast_please_grant_overlay);
+            toast(R.string.perm_overlay_missing);
             return;
         }
         if (SchemeExecutor.get().isRunning()) {
-            toast(R.string.toast_please_end_record);
+            toast(R.string.float_running_block_pick);
             return;
         }
-        // 先隐藏悬浮窗（M07 §7：与取点层互斥），再用「库里的最新事件」初始化取点层
         handler.removeCallbacks(autoCollapseTask);
         removeViewSafe();
         Executors.io().execute(() -> {
             Scheme cur = SchemeRepository.get(appCtx).loadScheme(id);
             List<GestureEvent> existing = cur == null ? null : cur.events;
             Executors.main().post(() -> {
-                boolean ok = PointPicker.start(appCtx, existing, new PointPicker.PickerCallback() {
+                boolean ok = PointPicker.start(appCtx, id, existing, new PointPicker.PickerCallback() {
                     @Override
                     public void onPointCountChanged(int count) {
                     }
@@ -518,24 +403,23 @@ public final class FloatWindowService extends Service {
             try {
                 SchemeRepository.get(appCtx).saveEvents(schemeId, events);
                 Executors.main().post(() -> {
-                    toast(R.string.toast_saved);
+                    toast(R.string.pick_saved);
                     restoreAfterOverlay();
                 });
             } catch (Exception e) {
                 LogX.w(TAG, "saveEvents failed", e);
                 Executors.main().post(() -> {
-                    toast(R.string.toast_screen_mismatch);
+                    toast(R.string.pick_screen_mismatch);
                     restoreAfterOverlay();
                 });
             }
         });
     }
 
-    /** 取点/录制层关闭后，按开关状态恢复悬浮窗。 */
+    /** 取点层关闭后，按开关状态恢复悬浮窗。 */
     private void restoreAfterOverlay() {
         if (!TaskCenter.get(appCtx).floatBallEnabled()) return;
         show(appCtx);
-        // 服务可能已在运行，直接重绘
         if (showing) {
             renderCurrent();
         }
@@ -548,10 +432,10 @@ public final class FloatWindowService extends Service {
         boolean running = s != null && s.running;
         panelView.setRunning(running);
         if (running) {
-            panelView.renderStatus(getString(R.string.float_running_round, s.currentRound));
+            panelView.renderStatus(getString(R.string.float_status_running, s.currentRound, s.currentEventIndex + 1));
             handler.removeCallbacks(autoCollapseTask);
         } else {
-            panelView.renderStatus(getString(R.string.float_idle));
+            panelView.renderStatus(getString(R.string.float_status_idle));
         }
     }
 
@@ -578,17 +462,16 @@ public final class FloatWindowService extends Service {
         TaskCenter tc = TaskCenter.get(appCtx);
         int x = tc.savedX();
         int y = tc.savedY();
-        if (x < 0) {
-            x = ScreenMetrics.displayWidth(appCtx) - w - dp(8);
-        }
-        if (y < 0) {
-            y = ScreenMetrics.displayHeight(appCtx) / 2;
-        }
-        // 夹到安全区域内，避免拖出屏幕后无法再操作
         int[] insets = ScreenMetrics.safeAreaInsets(appCtx);
         int screenW = ScreenMetrics.displayWidth(appCtx);
         int screenH = ScreenMetrics.displayHeight(appCtx);
-        int viewH = h > 0 ? h : dp(180);
+        int viewH = h > 0 ? h : dp(200);
+        if (x < 0) {
+            x = screenW - w - dp(4);
+        }
+        if (y < 0) {
+            y = screenH / 2;
+        }
         x = Math.max(0, Math.min(screenW - w, x));
         y = Math.max(insets[0], Math.min(screenH - viewH - insets[1], y));
         lp.x = x;
@@ -614,13 +497,13 @@ public final class FloatWindowService extends Service {
         WindowManager.LayoutParams lp = (WindowManager.LayoutParams) current.getLayoutParams();
         int w = current.getWidth();
         int h = current.getHeight();
-        if (w == 0) w = dp(44);
-        if (h == 0) h = dp(180);
+        if (w == 0) w = dp(24);
+        if (h == 0) h = dp(56);
         int[] insets = ScreenMetrics.safeAreaInsets(appCtx);
         int screenW = ScreenMetrics.displayWidth(appCtx);
         int screenH = ScreenMetrics.displayHeight(appCtx);
         int centerX = lp.x + w / 2;
-        int edge = dp(8);
+        int edge = dp(4);
         lp.x = centerX < screenW / 2 ? edge : screenW - w - edge;
         int minY = insets[0];
         int maxY = screenH - h - insets[1];
@@ -633,9 +516,23 @@ public final class FloatWindowService extends Service {
         TaskCenter.get(appCtx).savePosition(lp.x, lp.y);
     }
 
+    /** 收起态拖到底部关闭：中心距底 < 10% 屏高 且 纵向位移为主。 */
+    private boolean shouldCloseByDrag() {
+        View current = currentView();
+        if (current == null || current != stripView) return false;
+        if (TaskCenter.get(appCtx).panelCollapsed() == false) return false;
+        WindowManager.LayoutParams lp = (WindowManager.LayoutParams) current.getLayoutParams();
+        int h = current.getHeight() > 0 ? current.getHeight() : dp(56);
+        int centerY = lp.y + h / 2;
+        int screenH = ScreenMetrics.displayHeight(appCtx);
+        boolean nearBottom = centerY > screenH - screenH / 10;
+        boolean verticalDominant = Math.abs(dragDy) > Math.abs(dragDx) && dragDy > 0;
+        return nearBottom && verticalDominant;
+    }
+
     private View currentView() {
         if (panelView != null && panelView.getParent() != null) return panelView;
-        if (ballView != null && ballView.getParent() != null) return ballView;
+        if (stripView != null && stripView.getParent() != null) return stripView;
         return null;
     }
 
@@ -662,8 +559,7 @@ public final class FloatWindowService extends Service {
     private void createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel ch = new NotificationChannel(
-                    CHANNEL_ID, getString(R.string.float_ball_switch),
-                    NotificationManager.IMPORTANCE_LOW);
+                    CHANNEL_ID, getString(R.string.notif_channel_float), NotificationManager.IMPORTANCE_LOW);
             ch.setShowBadge(false);
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             if (nm != null) nm.createNotificationChannel(ch);

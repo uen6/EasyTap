@@ -1,12 +1,10 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- EasyTap 主题：Material3 NoActionBar，主色 #4F7CFF -->
-    <style name="Theme.EasyTap" parent="Theme.Material3.DayNight.NoActionBar">
+    <!-- EasyTap 主题：Material3 浅色 NoActionBar，主色 #4F7CFF。仅浅色，不使用 DayNight。 -->
+    <style name="Theme.EasyTap" parent="Theme.Material3.Light.NoActionBar">
         <item name="colorPrimary">@color/color_primary</item>
-        <item name="colorOnPrimary">@color/white</item>
+        <item name="colorPrimaryDark">@color/color_primary_dark</item>
         <item name="colorPrimaryContainer">@color/color_primary_light</item>
-        <item name="colorOnPrimaryContainer">@color/color_primary_dark</item>
-        <item name="colorSecondary">@color/color_primary</item>
-        <item name="colorError">@color/color_state_danger</item>
+        <item name="colorOnPrimary">@color/white</item>
         <item name="android:colorBackground">@color/color_bg_page</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>

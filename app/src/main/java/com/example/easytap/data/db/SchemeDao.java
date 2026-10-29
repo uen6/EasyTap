@@ -15,15 +15,12 @@ import java.util.List;
 @Dao
 public interface SchemeDao {
 
-    @Query("SELECT * FROM schemes ORDER BY updated_at DESC")
-    LiveData<List<SchemeEntity>> observeAll();
-
     @Transaction
-    @Query("SELECT * FROM schemes ORDER BY updated_at DESC")
+    @Query("SELECT * FROM schemes ORDER BY created_at DESC")
     LiveData<List<SchemeWithEvents>> observeWithEvents();
 
     @Transaction
-    @Query("SELECT * FROM schemes ORDER BY updated_at DESC")
+    @Query("SELECT * FROM schemes ORDER BY created_at DESC")
     List<SchemeWithEvents> loadAllWithEvents();
 
     @Transaction
@@ -32,6 +29,9 @@ public interface SchemeDao {
 
     @Query("SELECT * FROM schemes WHERE id = :id")
     SchemeEntity loadById(long id);
+
+    @Query("SELECT COUNT(*) FROM schemes")
+    int countSchemes();
 
     @Insert
     long insert(SchemeEntity e);

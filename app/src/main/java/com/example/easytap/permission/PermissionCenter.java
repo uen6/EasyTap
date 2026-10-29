@@ -11,6 +11,7 @@ import android.os.Build;
 import android.provider.Settings;
 import android.text.TextUtils;
 
+import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
@@ -41,7 +42,7 @@ public final class PermissionCenter {
         return sInstance;
     }
 
-    /** 重新检测全部权限，刷新内部 LiveData；在 Activity.onResume() 中调用。 */
+    /** 重新检测全部权限，刷新内部 LiveData；在 Activity.onResume() 等时机调用。 */
     public void refresh() {
         stateLive.setValue(buildState());
     }
@@ -62,7 +63,7 @@ public final class PermissionCenter {
                 isAccessibilitySwitchOn(appCtx),
                 AutoClickAccessibilityService.isConnected(),
                 canDrawOverlays(appCtx),
-                isNotificationGranted(appCtx));
+                canPostNotification(appCtx));
     }
 
     /** 无障碍开关是否打开（Settings.Secure）。 */
@@ -84,7 +85,8 @@ public final class PermissionCenter {
         return Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(ctx);
     }
 
-    private static boolean isNotificationGranted(Context ctx) {
+    /** 通知权限（API < 33 恒 true）。 */
+    public static boolean canPostNotification(Context ctx) {
         if (Build.VERSION.SDK_INT < 33) return true;
         return ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS)
                 == PackageManager.PERMISSION_GRANTED;
@@ -116,11 +118,37 @@ public final class PermissionCenter {
         }
     }
 
-    /** 申请通知权限（Android 13+）；返回 true 表示已授予或无需申请。 */
+    /** 跳通知设置页；失败退化为应用详情页。 */
+    public boolean gotoNotificationSettings(Context ctx) {
+        Intent it = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+        it.putExtra(Settings.EXTRA_APP_PACKAGE, ctx.getPackageName());
+        it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            ctx.startActivity(it);
+            return true;
+        } catch (ActivityNotFoundException e) {
+            LogX.w(TAG, "no notification settings, fallback to app details", e);
+            Intent it2 = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + ctx.getPackageName()));
+            it2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                ctx.startActivity(it2);
+                return true;
+            } catch (ActivityNotFoundException e2) {
+                LogX.e(TAG, "no app details settings", e2);
+                return false;
+            }
+        }
+    }
+
+    /** 申请通知权限（API < 33 直接返回 false）；结果经 onRequestPermissionsResult 回调，调用方需 refresh()。 */
     public boolean requestNotificationPermission(Activity act, int reqCode) {
-        if (Build.VERSION.SDK_INT < 33) return true;
-        if (isNotificationGranted(act)) return true;
-        act.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, reqCode);
-        return false;
+        if (Build.VERSION.SDK_INT < 33) return false;
+        if (canPostNotification(act)) return true;
+        if (ActivityCompat.shouldShowRequestPermissionRationale(act, Manifest.permission.POST_NOTIFICATIONS)) {
+            ActivityCompat.requestPermissions(act, new String[]{Manifest.permission.POST_NOTIFICATIONS}, reqCode);
+            return true;
+        }
+        return gotoNotificationSettings(act);
     }
 }

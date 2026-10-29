@@ -1,7 +1,6 @@
 package com.example.easytap.data.db.entity;
 
 import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
 import androidx.room.Entity;
 import androidx.room.ForeignKey;
 import androidx.room.Index;
@@ -32,12 +31,5 @@ public class GestureEventEntity {
 
     public long duration_ms;
 
-    public int repeat_count = 1;
-
     public float delay_seconds = 0f;
-
-    public float interval_seconds = 0f;
-
-    @Nullable
-    public String remark;
 }

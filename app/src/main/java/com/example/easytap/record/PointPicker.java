@@ -2,7 +2,6 @@ package com.example.easytap.record;
 
 import android.content.Context;
 import android.graphics.PixelFormat;
-import android.os.Build;
 import android.view.Gravity;
 import android.view.WindowManager;
 
@@ -10,7 +9,7 @@ import com.example.easytap.core.LogX;
 import com.example.easytap.core.OverlayWindow;
 import com.example.easytap.core.RotationWatcher;
 import com.example.easytap.data.model.GestureEvent;
-import com.example.easytap.engine.SchemeExecutor;
+import com.example.easytap.permission.PermissionCenter;
 
 import java.util.List;
 
@@ -19,8 +18,10 @@ public final class PointPicker {
     private static final String TAG = "PointPicker";
 
     public interface PickerCallback {
+        /** 触摸类事件数（不含 WAIT）。 */
         void onPointCountChanged(int count);
 
+        /** 含原样保留的 WAIT 事件。 */
         void onFinished(List<GestureEvent> events);
 
         void onCancelled();
@@ -33,13 +34,22 @@ public final class PointPicker {
     private PointPicker() {
     }
 
-    public static boolean start(Context ctx, List<GestureEvent> existing, PickerCallback cb) {
+    /**
+     * 进入取点模式。
+     * @return false = 权限或前置条件不满足（调用方负责提示）。
+     */
+    public static boolean start(Context ctx, long schemeId, List<GestureEvent> existing, PickerCallback cb) {
         if (sOverlay != null) return false;
+        if (!PermissionCenter.canDrawOverlays(ctx)) return false;
         sCtx = OverlayWindow.context(ctx);
         sCallback = cb;
-        SchemeExecutor.markPicking(true);
 
         PointPickerOverlay overlay = new PointPickerOverlay(sCtx, existing, new PointPickerOverlay.Listener() {
+            @Override
+            public void onCountChanged(int count) {
+                if (sCallback != null) sCallback.onPointCountChanged(count);
+            }
+
             @Override
             public void onDone(List<GestureEvent> events) {
                 cleanup();
@@ -62,14 +72,16 @@ public final class PointPicker {
             return false;
         }
         RotationWatcher.get(ctx.getApplicationContext()).register(rotateListener);
-        LogX.i(TAG, "picker started, existing events=" + (existing == null ? 0 : existing.size()));
+        LogX.i(TAG, "picker started, schemeId=" + schemeId + " existing=" + (existing == null ? 0 : existing.size()));
         return true;
     }
 
+    /** 等同点「完成」：移除遮罩并回调 onFinished，保存由调用方执行。 */
     public static void stop() {
         if (sOverlay != null) sOverlay.requestDone();
     }
 
+    /** 放弃本次取点，移除遮罩，回调 onCancelled()。 */
     public static void cancel() {
         if (sOverlay != null) sOverlay.requestCancel();
     }
@@ -88,7 +100,6 @@ public final class PointPicker {
             }
             sOverlay = null;
         }
-        SchemeExecutor.markPicking(false);
         RotationWatcher.get(sCtx).unregister(rotateListener);
         LogX.i(TAG, "picker stopped");
     }

@@ -12,6 +12,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import androidx.core.content.ContextCompat;
+
 import com.example.easytap.R;
 import com.example.easytap.data.model.Scheme;
 
@@ -20,7 +22,7 @@ import java.util.List;
 
 /**
  * 悬浮窗展开态：深色信息面板
- * （当前任务 / 循环次数 / 状态 + 开始·停止·编辑点·录制 + 切换方案·收起·关闭）。
+ * （当前任务 / 循环次数 / 状态 + 开始·停止·编辑点 + 切换方案·收起·关闭）。
  */
 public final class FloatPanelView extends LinearLayout {
 
@@ -29,8 +31,6 @@ public final class FloatPanelView extends LinearLayout {
 
         void onStop();
 
-        void onRecord();
-
         void onEditPoints();
 
         void onCollapse();
@@ -38,8 +38,9 @@ public final class FloatPanelView extends LinearLayout {
         void onClose();
     }
 
+    /** 循环次数变更（与详情页共用 CountStepperView）。 */
     public interface LoopListener {
-        void onLoopChanged(int newCount);
+        void onCountChanged(int newCount);
     }
 
     /** 面板拖动（拖动区为「当前任务」行，按钮区不触发）。 */
@@ -56,7 +57,6 @@ public final class FloatPanelView extends LinearLayout {
 
     /** 方案快捷切换。 */
     public interface SchemeSwitchListener {
-        /** 用户点了「切换方案」，实现方负责拉取列表后调 {@link #showSchemeList}。 */
         void onOpenSchemeList();
 
         void onSchemeSelected(long schemeId);
@@ -65,15 +65,12 @@ public final class FloatPanelView extends LinearLayout {
     }
 
     private final TextView taskValue;
-    private TextView loopValue;
     private final TextView statusValue;
     private final TextView startBtn;
     private final TextView stopBtn;
-    private final TextView recordBtn;
     private final TextView editBtn;
     private final TextView switchBtn;
-    private TextView loopMinus;
-    private TextView loopPlus;
+    private CountStepperView loopStepper;
 
     private final LinearLayout taskRow;
     private final LinearLayout loopRow;
@@ -87,10 +84,7 @@ public final class FloatPanelView extends LinearLayout {
     private DragListener dragListener;
     private InteractionListener interactionListener;
     private SchemeSwitchListener schemeSwitchListener;
-    private int repeatCount = 1;
-    private boolean infinite = false;
     private boolean running = false;
-    private boolean recording = false;
     private boolean listMode = false;
 
     public FloatPanelView(Context ctx) {
@@ -98,6 +92,7 @@ public final class FloatPanelView extends LinearLayout {
         setOrientation(VERTICAL);
         setPadding(dp(12), dp(10), dp(12), dp(8));
         setBackground(buildBackground());
+        setElevation(dp(8));
 
         taskRow = buildRow(R.string.float_current_task);
         taskValue = (TextView) taskRow.getChildAt(1);
@@ -114,14 +109,12 @@ public final class FloatPanelView extends LinearLayout {
         btnRow = new LinearLayout(ctx);
         btnRow.setOrientation(HORIZONTAL);
         btnRow.setGravity(Gravity.CENTER);
-        startBtn = makeButton(R.string.float_start, 0xFF4F7CFF);
-        stopBtn = makeButton(R.string.float_stop, 0xFFEF4444);
-        editBtn = makeButton(R.string.float_edit_points, Color.TRANSPARENT);
-        recordBtn = makeButton(R.string.float_record, Color.TRANSPARENT);
+        startBtn = makeButton(R.string.float_action_start, R.color.color_primary);
+        stopBtn = makeButton(R.string.float_action_stop, R.color.color_state_danger);
+        editBtn = makeButton(R.string.float_action_edit_points, -1);
         btnRow.addView(startBtn, btnLp());
         btnRow.addView(stopBtn, btnLp());
         btnRow.addView(editBtn, btnLp());
-        btnRow.addView(recordBtn, btnLp());
         LinearLayout.LayoutParams btnRowLp = new LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, dp(40));
         btnRowLp.topMargin = dp(6);
@@ -143,8 +136,8 @@ public final class FloatPanelView extends LinearLayout {
         bottom.setOrientation(HORIZONTAL);
         bottom.setGravity(Gravity.CENTER_VERTICAL);
 
-        switchBtn = makeTextButton(R.string.float_switch_scheme);
-        switchBtn.setTextColor(0xFF8AB4FF);
+        switchBtn = makeTextButton(R.string.float_action_switch_scheme);
+        switchBtn.setTextColor(ContextCompat.getColor(ctx, R.color.color_primary_light));
         switchBtn.setPadding(dp(8), 0, dp(8), 0);
         switchBtn.setOnClickListener(v -> {
             if (listMode) {
@@ -155,9 +148,8 @@ public final class FloatPanelView extends LinearLayout {
             }
         });
 
-        // 「收起 / 关闭」拉开间距，避免误触
-        TextView collapse = makeTextButton(R.string.float_collapse);
-        TextView close = makeTextButton(R.string.float_close);
+        TextView collapse = makeTextButton(R.string.float_action_collapse);
+        TextView close = makeTextButton(R.string.float_action_close);
         LinearLayout.LayoutParams actLp = new LinearLayout.LayoutParams(dp(52), dp(32));
         actLp.setMargins(dp(6), 0, dp(6), 0);
         collapse.setOnClickListener(v -> {
@@ -180,11 +172,13 @@ public final class FloatPanelView extends LinearLayout {
         editBtn.setOnClickListener(v -> {
             if (actionListener != null) actionListener.onEditPoints();
         });
-        recordBtn.setOnClickListener(v -> {
-            if (actionListener != null) actionListener.onRecord();
+
+        loopStepper.setDark(true);
+        loopStepper.setOnValueChanged(c -> {
+            if (loopListener != null) loopListener.onCountChanged(c);
         });
 
-        renderStatus(getContext().getString(R.string.float_idle));
+        renderStatus(getContext().getString(R.string.float_status_idle));
         updateButtons();
     }
 
@@ -223,28 +217,24 @@ public final class FloatPanelView extends LinearLayout {
         updateButtons();
     }
 
-    public void setRecording(boolean r) {
-        this.recording = r;
-        updateButtons();
-    }
-
-    public void renderTask(String name, int count, boolean isInfinite) {
-        this.repeatCount = Math.max(1, count);
-        this.infinite = isInfinite;
+    public void renderTask(String name, int count) {
+        loopStepper.setValue(Math.max(1, count));
         if (name == null || name.isEmpty()) {
-            taskValue.setText(R.string.float_not_selected);
-            taskValue.setTextColor(0x99FFFFFF);
+            taskValue.setText(R.string.common_unspecified);
+            taskValue.setTextColor(ContextCompat.getColor(getContext(), R.color.float_text_label));
         } else {
             taskValue.setText(name);
-            taskValue.setTextColor(Color.WHITE);
+            taskValue.setTextColor(ContextCompat.getColor(getContext(), R.color.white));
         }
-        loopValue.setText(isInfinite ? getContext().getString(R.string.float_infinite)
-                : String.valueOf(repeatCount));
-        updateLoopStepper();
     }
 
     public void renderStatus(String status) {
         statusValue.setText(status);
+        if (running) {
+            statusValue.setTextColor(ContextCompat.getColor(getContext(), R.color.color_state_ok));
+        } else {
+            statusValue.setTextColor(ContextCompat.getColor(getContext(), R.color.float_text_label));
+        }
     }
 
     /** 展示方案列表（覆盖信息区），当前任务高亮。 */
@@ -255,11 +245,10 @@ public final class FloatPanelView extends LinearLayout {
         statusRow.setVisibility(GONE);
         btnRow.setVisibility(GONE);
         schemeScroll.setVisibility(VISIBLE);
-        switchBtn.setText(R.string.float_back);
+        switchBtn.setText(R.string.common_back);
 
         schemeList.removeAllViews();
         List<Scheme> list = schemes == null ? new ArrayList<>() : schemes;
-        // 高度按条目数收缩，条目少时不留下大片空白
         int itemH = dp(40);
         int maxH = dp(220);
         LayoutParams scrollLp = (LayoutParams) schemeScroll.getLayoutParams();
@@ -268,8 +257,8 @@ public final class FloatPanelView extends LinearLayout {
 
         if (list.isEmpty()) {
             TextView empty = new TextView(getContext());
-            empty.setText(R.string.scheme_empty);
-            empty.setTextColor(0x99FFFFFF);
+            empty.setText(R.string.float_scheme_list_empty);
+            empty.setTextColor(ContextCompat.getColor(getContext(), R.color.float_text_label));
             empty.setTextSize(13);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(0, dp(16), 0, dp(16));
@@ -281,7 +270,9 @@ public final class FloatPanelView extends LinearLayout {
             TextView item = new TextView(getContext());
             boolean current = s.id == currentId;
             item.setText(current ? "✓ " + s.name : s.name);
-            item.setTextColor(current ? 0xFF8AB4FF : Color.WHITE);
+            item.setTextColor(current
+                    ? ContextCompat.getColor(getContext(), R.color.color_primary_light)
+                    : ContextCompat.getColor(getContext(), R.color.white));
             item.setTextSize(13);
             item.setSingleLine(true);
             item.setEllipsize(TextUtils.TruncateAt.END);
@@ -307,7 +298,7 @@ public final class FloatPanelView extends LinearLayout {
         loopRow.setVisibility(VISIBLE);
         statusRow.setVisibility(VISIBLE);
         btnRow.setVisibility(VISIBLE);
-        switchBtn.setText(R.string.float_switch_scheme);
+        switchBtn.setText(R.string.float_action_switch_scheme);
     }
 
     public boolean isListMode() {
@@ -317,31 +308,31 @@ public final class FloatPanelView extends LinearLayout {
     // ---------- 内部 ----------
 
     private void updateButtons() {
-        boolean startEnabled = !running && !recording;
+        boolean startEnabled = !running;
         startBtn.setEnabled(startEnabled);
         startBtn.setAlpha(startEnabled ? 1f : 0.4f);
-        stopBtn.setEnabled(running || recording);
-        stopBtn.setAlpha(running || recording ? 1f : 0.4f);
-        boolean recordEnabled = !running && !recording;
-        recordBtn.setEnabled(recordEnabled);
-        recordBtn.setAlpha(recordEnabled ? 1f : 0.4f);
-        boolean editEnabled = !running && !recording;
+        stopBtn.setEnabled(running);
+        stopBtn.setAlpha(running ? 1f : 0.4f);
+        boolean editEnabled = !running;
         editBtn.setEnabled(editEnabled);
         editBtn.setAlpha(editEnabled ? 1f : 0.4f);
     }
 
-    private void updateLoopStepper() {
-        boolean enabled = !infinite;
-        int alpha = enabled ? 255 : 60;
-        if (loopMinus != null) {
-            loopMinus.setEnabled(enabled);
-            loopMinus.setAlpha(alpha);
-        }
-        if (loopPlus != null) {
-            loopPlus.setEnabled(enabled);
-            loopPlus.setAlpha(alpha);
-        }
-        loopValue.setTextColor(infinite ? 0x99FFFFFF : Color.WHITE);
+    private LinearLayout buildLoopRow() {
+        LinearLayout row = new LinearLayout(getContext());
+        row.setOrientation(HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView label = new TextView(getContext());
+        label.setText(R.string.loop_label);
+        label.setTextColor(ContextCompat.getColor(getContext(), R.color.float_text_label));
+        label.setTextSize(12);
+        row.addView(label, new LinearLayout.LayoutParams(dp(64), LayoutParams.WRAP_CONTENT));
+
+        loopStepper = new CountStepperView(getContext());
+        row.addView(loopStepper, new LinearLayout.LayoutParams(
+                LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+        return row;
     }
 
     /** 返回 [标签][值] 两列的行，值是第二列。 */
@@ -352,12 +343,12 @@ public final class FloatPanelView extends LinearLayout {
 
         TextView label = new TextView(getContext());
         label.setText(labelRes);
-        label.setTextColor(0x99FFFFFF);
+        label.setTextColor(ContextCompat.getColor(getContext(), R.color.float_text_label));
         label.setTextSize(12);
         label.setGravity(Gravity.START);
 
         TextView value = new TextView(getContext());
-        value.setTextColor(Color.WHITE);
+        value.setTextColor(ContextCompat.getColor(getContext(), R.color.white));
         value.setTextSize(13);
         value.setGravity(Gravity.END);
         value.setSingleLine(true);
@@ -369,44 +360,8 @@ public final class FloatPanelView extends LinearLayout {
         return row;
     }
 
-    private LinearLayout buildLoopRow() {
-        LinearLayout row = new LinearLayout(getContext());
-        row.setOrientation(HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView label = new TextView(getContext());
-        label.setText(R.string.float_loop_count);
-        label.setTextColor(0x99FFFFFF);
-        label.setTextSize(12);
-        row.addView(label, new LinearLayout.LayoutParams(dp(64), LayoutParams.WRAP_CONTENT));
-
-        loopMinus = new TextView(getContext());
-        loopMinus.setText("−");
-        loopMinus.setTextColor(Color.WHITE);
-        loopMinus.setTextSize(16);
-        loopMinus.setGravity(Gravity.CENTER);
-        loopMinus.setOnClickListener(v -> changeLoop(-1));
-
-        loopValue = new TextView(getContext());
-        loopValue.setTextColor(Color.WHITE);
-        loopValue.setTextSize(13);
-        loopValue.setGravity(Gravity.CENTER);
-
-        loopPlus = new TextView(getContext());
-        loopPlus.setText("+");
-        loopPlus.setTextColor(Color.WHITE);
-        loopPlus.setTextSize(16);
-        loopPlus.setGravity(Gravity.CENTER);
-        loopPlus.setOnClickListener(v -> changeLoop(+1));
-
-        row.addView(loopMinus, new LinearLayout.LayoutParams(dp(28), dp(26)));
-        row.addView(loopValue, new LinearLayout.LayoutParams(dp(44), dp(26)));
-        row.addView(loopPlus, new LinearLayout.LayoutParams(dp(28), dp(26)));
-        return row;
-    }
-
     private LinearLayout.LayoutParams rowLp() {
-        return new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(26));
+        return new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(28));
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -451,23 +406,18 @@ public final class FloatPanelView extends LinearLayout {
         });
     }
 
-    private void changeLoop(int delta) {
-        if (infinite) return;
-        int next = repeatCount + delta;
-        if (next < 1) next = 1;
-        if (next > 9999) next = 9999;
-        repeatCount = next;
-        loopValue.setText(String.valueOf(repeatCount));
-        if (loopListener != null) {
-            loopListener.onLoopChanged(repeatCount);
-        }
-    }
-
-    private TextView makeButton(int textRes, int bgColor) {
+    private TextView makeButton(int textRes, int bgColorRes) {
         TextView tv = makeTextButton(textRes);
         GradientDrawable gd = new GradientDrawable();
         gd.setCornerRadius(dp(8));
-        gd.setColor(bgColor == Color.TRANSPARENT ? 0x33FFFFFF : bgColor);
+        if (bgColorRes < 0) {
+            // 描边次级按钮
+            gd.setStroke(dp(1), ContextCompat.getColor(getContext(), R.color.color_primary));
+            gd.setColor(Color.TRANSPARENT);
+            tv.setTextColor(ContextCompat.getColor(getContext(), R.color.color_primary_light));
+        } else {
+            gd.setColor(ContextCompat.getColor(getContext(), bgColorRes));
+        }
         tv.setBackground(gd);
         return tv;
     }
@@ -475,7 +425,7 @@ public final class FloatPanelView extends LinearLayout {
     private TextView makeTextButton(int textRes) {
         TextView tv = new TextView(getContext());
         tv.setText(textRes);
-        tv.setTextColor(Color.WHITE);
+        tv.setTextColor(ContextCompat.getColor(getContext(), R.color.white));
         tv.setTextSize(12);
         tv.setGravity(Gravity.CENTER);
         tv.setSingleLine(true);
@@ -492,7 +442,7 @@ public final class FloatPanelView extends LinearLayout {
 
     private GradientDrawable buildBackground() {
         GradientDrawable gd = new GradientDrawable();
-        gd.setColor(0xCC1F2126);
+        gd.setColor(ContextCompat.getColor(getContext(), R.color.float_panel_bg));
         gd.setCornerRadius(dp(16));
         return gd;
     }

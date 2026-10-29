@@ -5,7 +5,6 @@ import static org.junit.Assert.assertTrue;
 
 import com.example.easytap.data.model.GesturePoint;
 import com.example.easytap.data.model.GestureType;
-import com.example.easytap.data.model.RepeatMode;
 
 import org.junit.Test;
 
@@ -39,12 +38,12 @@ public class ConvertersTest {
         assertEquals(GestureType.CLICK, Converters.toGestureType("DOUBLE_CLICK"));
         assertEquals(GestureType.CLICK, Converters.toGestureType(null));
         assertEquals(GestureType.SWIPE, Converters.toGestureType("SWIPE"));
+        assertEquals(GestureType.WAIT, Converters.toGestureType("WAIT"));
     }
 
     @Test
-    public void repeatMode_unknownFallsBackToOnce() {
-        assertEquals(RepeatMode.ONCE, Converters.toRepeatMode("NOT_A_MODE"));
-        assertEquals(RepeatMode.ONCE, Converters.toRepeatMode(null));
-        assertEquals(RepeatMode.INFINITE, Converters.toRepeatMode("INFINITE"));
+    public void gestureType_roundTrip() {
+        assertEquals("WAIT", Converters.fromGestureType(GestureType.WAIT));
+        assertEquals(GestureType.CLICK, Converters.toGestureType(Converters.fromGestureType(GestureType.CLICK)));
     }
 }

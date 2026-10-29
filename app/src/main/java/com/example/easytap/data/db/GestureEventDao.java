@@ -4,7 +4,6 @@ import androidx.room.Dao;
 import androidx.room.Insert;
 import androidx.room.Query;
 import androidx.room.Transaction;
-import androidx.room.Update;
 
 import com.example.easytap.data.db.entity.GestureEventEntity;
 
@@ -21,20 +20,12 @@ public interface GestureEventDao {
     void deleteByScheme(long schemeId);
 
     @Insert
-    long insert(GestureEventEntity e);
-
-    @Update
-    int update(GestureEventEntity e);
-
-    @Query("DELETE FROM gesture_events WHERE id = :id")
-    int deleteById(long id);
+    void insertAll(List<GestureEventEntity> events);
 
     /** 全量覆盖 + orderIndex 重排：先删后插。 */
     @Transaction
     default void replaceEvents(long schemeId, List<GestureEventEntity> events) {
         deleteByScheme(schemeId);
-        for (GestureEventEntity e : events) {
-            insert(e);
-        }
+        insertAll(events);
     }
 }

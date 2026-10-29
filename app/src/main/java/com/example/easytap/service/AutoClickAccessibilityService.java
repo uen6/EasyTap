@@ -41,16 +41,6 @@ public final class AutoClickAccessibilityService extends AccessibilityService {
     }
 
     @Override
-    public void onAccessibilityEvent(AccessibilityEvent event) {
-        // 空实现，仅判活
-    }
-
-    @Override
-    public void onInterrupt() {
-        LogX.w(TAG, "onInterrupt");
-    }
-
-    @Override
     public boolean onUnbind(Intent intent) {
         sInstance = null;
         sConnected = false;
@@ -61,12 +51,13 @@ public final class AutoClickAccessibilityService extends AccessibilityService {
     }
 
     @Override
-    public void onDestroy() {
-        sInstance = null;
-        sConnected = false;
-        Runnable l = sOnDisconnect;
-        if (l != null) Executors.main().post(l);
-        super.onDestroy();
+    public void onAccessibilityEvent(AccessibilityEvent event) {
+        // 空实现，仅判活
+    }
+
+    @Override
+    public void onInterrupt() {
+        LogX.w(TAG, "onInterrupt");
     }
 
     /**

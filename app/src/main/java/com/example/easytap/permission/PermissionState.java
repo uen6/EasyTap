@@ -23,18 +23,13 @@ public final class PermissionState {
         return accessibility && serviceReady;
     }
 
-    /** 允许录制：悬浮窗权限。 */
-    public boolean canRecord() {
+    /** 允许显示悬浮窗：悬浮窗权限。 */
+    public boolean canFloat() {
         return overlay;
     }
 
     /** 允许全屏取点：悬浮窗权限。 */
     public boolean canPickPoint() {
-        return overlay;
-    }
-
-    /** 允许显示悬浮窗：悬浮窗权限。 */
-    public boolean canFloat() {
         return overlay;
     }
 }

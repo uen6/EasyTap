@@ -299,7 +299,7 @@ public final class FloatPanelView {
 ```
 
 ```java
-/** 收起态：8×44dp 视觉 / 24×56dp 热区，可拖动、可点击展开 */
+/** 收起态：16×44dp 视觉 / 48×64dp 热区（贴边，热区向内延伸），可拖动、可点击展开 */
 public final class CollapsedStripView extends View {
     public interface Listener {
         void onClick();

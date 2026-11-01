@@ -64,7 +64,8 @@ public final class EventAdapter extends RecyclerView.Adapter<EventAdapter.VH> {
     private String describe(View itemView, GestureEvent ev) {
         android.content.Context ctx = itemView.getContext();
         if (ev.type == GestureType.WAIT) {
-            return ctx.getString(R.string.event_desc_wait, ev.durationMs);
+            String sec = String.format(java.util.Locale.getDefault(), "%.1f", ev.durationMs / 1000f);
+            return ctx.getString(R.string.event_desc_wait, sec);
         }
         if (ev.type == GestureType.SWIPE && ev.points.size() >= 2) {
             GesturePoint a = ev.points.get(0);

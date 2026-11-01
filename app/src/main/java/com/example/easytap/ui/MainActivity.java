@@ -14,7 +14,6 @@ import com.example.easytap.R;
 import com.example.easytap.core.App;
 import com.example.easytap.core.EdgeToEdge;
 import com.example.easytap.core.Executors;
-import com.example.easytap.core.LogX;
 import com.example.easytap.data.model.Scheme;
 import com.example.easytap.data.repo.SchemeRepository;
 import com.example.easytap.data.repo.TaskCenter;

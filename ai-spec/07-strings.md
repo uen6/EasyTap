@@ -96,13 +96,14 @@
 | `event_empty` | 暂无事件，点击下方按钮添加 | — | 详情页空态 |
 | `event_action_pick` | 全屏添加手势 | — | 详情页主按钮 |
 | `event_action_wait` | 增加等待事件 | — | 详情页次按钮 |
-| `event_desc_click` | 点击 · %1$d,%2$d · %3$d ms | x, y, 时长 | 列表项描述 |
-| `event_desc_swipe` | 滑动 · %1$d,%2$d→%3$d,%4$d · %5$d ms | x1,y1,x2,y2,时长 | 列表项描述 |
-| `event_desc_wait` | 等待 · %1$d ms | 时长 | 列表项描述 |
-| `event_tip_actions` | 长按进行换位，右滑进行删除 | — | 点击列表项提示 |
+| `event_desc_click` | 点击 · 坐标 %1$d, %2$d · 时长 %3$d ms | x, y, 时长 | 列表项描述 |
+| `event_desc_swipe` | 滑动 · 起点 %1$d, %2$d → 终点 %3$d, %4$d · 时长 %5$d ms | x1,y1,x2,y2,时长 | 列表项描述 |
+| `event_desc_wait` | 等待 · %1$s 秒 | 时长（1 位小数） | 列表项描述 |
+| `event_tip_actions` | 长按进行换位，左滑进行删除 | — | 点击列表项提示 |
 | `event_limit_reached` | 事件数量已达上限 50 个 | — | 新增被拒 Toast |
 | `event_wait_dialog_title` | 增加等待事件 | — | 弹窗标题 |
 | `event_wait_dialog_hint` | 等待时长 | — | 输入框标签 |
+| `event_wait_range_hint` | 0.1~99.9 秒 | — | 输入框下方范围提示 |
 | `event_wait_min` | 等待时长最短 0.1 秒 | — | 下界校验 |
 | `event_wait_max` | 等待时长最长 99.9 秒 | — | 上界校验 |
 | `event_wait_invalid` | 请输入 0.1~99.9 之间的秒数 | — | 非法输入 |
@@ -154,6 +155,7 @@
 
 | Key | 中文文案 | 占位符 | 用途 / 位置 |
 |---|---|---|---|
+| `float_ball_switch` | 悬浮窗 | — | 首页右上悬浮窗开关名称 |
 | `float_current_task` | 当前任务 | — | 面板标签 |
 | `float_status` | 状态 | — | 面板标签 |
 | `float_status_idle` | 待机 | — | 状态值 |

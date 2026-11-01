@@ -125,7 +125,7 @@
 - Item：左侧序号（12sp 灰，宽 32dp，右对齐）+ 描述（14sp，`maxLines=1`，`ellipsize=end`）。
 - 描述按类型取 `event_desc_click` / `event_desc_swipe` / `event_desc_wait`（坐标取整）。
 - 点击 Item → Toast `event_tip_actions`。
-- 右滑 → 直接删除（`ItemTouchHelper.SimpleCallback(0, RIGHT)`）→ Snackbar `common_deleted` + `common_undo`（4 秒）；撤销恢复原位置。
+- 右滑 → 直接删除（`ItemTouchHelper.SimpleCallback(0, LEFT)`，即从右向左滑动）→ Snackbar `common_deleted` + `common_undo`（4 秒）；撤销恢复原位置。
 - 长按 → 进入拖动态（`dragDirs = UP|DOWN`），松手时重排 `orderIndex` 并落库一次。
 - 空态：`event_empty`（居中 12sp 灰）。
 - **`WAIT` 只在详情页可见可操作**，取点层不显示（A5）。
@@ -195,9 +195,9 @@
 
 #### A4.3 收起态长条
 
-- 视觉：宽 8dp × 高 44dp，圆角 4dp，背景 `#E61F2126`，主色 1dp 描边，中间一条 2dp 主色竖线。
-- 热区 24×56dp（视觉之外用透明边距放大）。
-- 距屏幕边缘 4dp（避开系统边缘返回手势）。
+- 视觉：宽 16dp × 高 44dp，圆角 4dp，背景 `#E61F2126`，主色 1dp 描边，中间一条 2dp 主色竖线。
+- 热区 48×64dp（视觉之外用透明边距放大），热区向屏幕内侧延伸以便抓取。
+- 视觉长条贴住所在侧屏幕边缘（内缩 2dp），不得出现明显空隙。
 - 点击 → 展开面板；拖动 → 移动，松手吸附最近左右边缘（`ValueAnimator` 200ms）。
 - 3 秒无交互 → `alpha = 0.55`；触摸 → `1.0`。
 

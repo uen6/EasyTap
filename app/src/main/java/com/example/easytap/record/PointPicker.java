@@ -2,6 +2,7 @@ package com.example.easytap.record;
 
 import android.content.Context;
 import android.graphics.PixelFormat;
+import android.os.Build;
 import android.view.Gravity;
 import android.view.WindowManager;
 
@@ -52,14 +53,16 @@ public final class PointPicker {
 
             @Override
             public void onDone(List<GestureEvent> events) {
-                cleanup();
+                // 先回调：此时取点遮罩仍可见，调用方拉起 Activity / 前台服务时享有
+                // 「本应用存在可见窗口」豁免，规避 Android 12+ 的后台启动限制；随后再移除遮罩。
                 if (sCallback != null) sCallback.onFinished(events);
+                cleanup();
             }
 
             @Override
             public void onCancel() {
-                cleanup();
                 if (sCallback != null) sCallback.onCancelled();
+                cleanup();
             }
         });
         sOverlay = overlay;
@@ -118,6 +121,11 @@ public final class PointPicker {
                         | WindowManager.LayoutParams.FLAG_FULLSCREEN,
                 PixelFormat.TRANSPARENT);
         lp.gravity = Gravity.TOP | Gravity.START;
+        if (Build.VERSION.SDK_INT >= 28) {
+            // 覆盖到挖孔区域，保证窗口原点为屏幕 (0,0)；否则真机上窗口被内缩会让坐标整体偏移
+            lp.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
         return lp;
     }
 }

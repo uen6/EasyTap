@@ -27,6 +27,9 @@
                 android:layout_height="wrap_content"
                 android:layout_gravity="end"
                 android:layout_marginEnd="12dp"
+                android:text="@string/float_ball_switch"
+                android:textColor="@color/white"
+                android:textSize="14sp"
                 app:thumbTint="@color/switch_thumb_tint"
                 app:trackTint="@color/switch_track_tint" />
         </com.google.android.material.appbar.MaterialToolbar>

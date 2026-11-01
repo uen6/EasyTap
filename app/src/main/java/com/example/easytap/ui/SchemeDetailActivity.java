@@ -1,16 +1,17 @@
 package com.example.easytap.ui;
 
-import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.text.TextWatcher;
-import android.view.Menu;
-import android.view.MenuItem;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -36,7 +37,6 @@ import com.example.easytap.permission.PermissionCenter;
 import com.example.easytap.record.PointPicker;
 import com.example.easytap.service.FloatWindowService;
 import com.example.easytap.ui.adapter.EventAdapter;
-import com.example.easytap.ui.view.CountStepperView;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.snackbar.Snackbar;
@@ -56,6 +56,7 @@ public final class SchemeDetailActivity extends AppCompatActivity {
     private Scheme current;
     private boolean readonly = false;
     private boolean reorderPending = false;
+    private boolean editing = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -85,7 +86,7 @@ public final class SchemeDetailActivity extends AppCompatActivity {
         binding.eventList.setAdapter(adapter);
 
         ItemTouchHelper.SimpleCallback callback = new ItemTouchHelper.SimpleCallback(
-                ItemTouchHelper.UP | ItemTouchHelper.DOWN, ItemTouchHelper.RIGHT) {
+                ItemTouchHelper.UP | ItemTouchHelper.DOWN, ItemTouchHelper.LEFT) {
             @Override
             public boolean onMove(@NonNull RecyclerView rv, @NonNull RecyclerView.ViewHolder vh,
                                   @NonNull RecyclerView.ViewHolder target) {
@@ -140,14 +141,16 @@ public final class SchemeDetailActivity extends AppCompatActivity {
         });
         binding.titleEdit.setFilters(new InputFilter[]{new InputFilter.LengthFilter(15)});
         binding.titleEdit.setOnEditorActionListener((v, actionId, event) -> {
-            if (actionId == EditorInfo.IME_ACTION_DONE) {
+            boolean done = actionId == EditorInfo.IME_ACTION_DONE
+                    || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER);
+            if (done) {
                 commitTitle();
                 return true;
             }
             return false;
         });
         binding.titleEdit.setOnFocusChangeListener((v, hasFocus) -> {
-            if (!hasFocus && binding.titleEdit.getVisibility() == View.VISIBLE) {
+            if (!hasFocus && editing) {
                 commitTitle();
             }
         });
@@ -207,15 +210,19 @@ public final class SchemeDetailActivity extends AppCompatActivity {
     // ---------- 标题编辑 ----------
 
     private void enterEditMode() {
-        binding.titleText.setVisibility(View.GONE);
+        editing = true;
+        // 用 INVISIBLE 保留原文本占位，避免顶部高度随编辑态变化而抖动
+        binding.titleText.setVisibility(View.INVISIBLE);
         binding.titleEdit.setVisibility(View.VISIBLE);
         binding.nameCounter.setVisibility(View.VISIBLE);
         binding.titleEdit.setText(binding.titleText.getText());
         binding.titleEdit.setSelection(binding.titleEdit.getText().length());
         binding.titleEdit.requestFocus();
+        showKeyboard();
     }
 
     private void commitTitle() {
+        if (!editing) return;
         String name = binding.titleEdit.getText() == null ? "" : binding.titleEdit.getText().toString().trim();
         if (name.isEmpty()) {
             toast(R.string.scheme_name_empty);
@@ -229,10 +236,43 @@ public final class SchemeDetailActivity extends AppCompatActivity {
     }
 
     private void exitEditMode() {
+        editing = false;
+        hideKeyboard();
         binding.titleEdit.clearFocus();
         binding.titleText.setVisibility(View.VISIBLE);
         binding.titleEdit.setVisibility(View.GONE);
         binding.nameCounter.setVisibility(View.GONE);
+    }
+
+    private void showKeyboard() {
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm == null) return;
+        binding.titleEdit.post(() -> imm.showSoftInput(binding.titleEdit, InputMethodManager.SHOW_IMPLICIT));
+    }
+
+    private void hideKeyboard() {
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm == null) return;
+        imm.hideSoftInputFromWindow(binding.getRoot().getWindowToken(), 0);
+    }
+
+    /** 编辑标题时点击输入框以外的空白区域：自动保存并收起键盘。 */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN && editing
+                && !isTouchInside(binding.titleEdit, ev)) {
+            commitTitle();
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
+    private boolean isTouchInside(View view, MotionEvent ev) {
+        int[] loc = new int[2];
+        view.getLocationOnScreen(loc);
+        float x = ev.getRawX();
+        float y = ev.getRawY();
+        return x >= loc[0] && x <= loc[0] + view.getWidth()
+                && y >= loc[1] && y <= loc[1] + view.getHeight();
     }
 
     // ---------- 事件操作 ----------
@@ -253,9 +293,24 @@ public final class SchemeDetailActivity extends AppCompatActivity {
         input.setSelectAllOnFocus(true);
         input.setHint(R.string.event_wait_dialog_hint);
 
+        android.widget.TextView range = new android.widget.TextView(this);
+        range.setText(R.string.event_wait_range_hint);
+        range.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.text_secondary));
+        range.setTextSize(12);
+        range.setPadding(0, dp(4), 0, 0);
+
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(20);
+        container.setPadding(pad, dp(8), pad, 0);
+        container.addView(input, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        container.addView(range, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
         MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this);
         builder.setTitle(R.string.event_wait_dialog_title);
-        builder.setView(input);
+        builder.setView(container);
         builder.setNegativeButton(R.string.common_cancel, null);
         builder.setPositiveButton(R.string.common_ok, null);
         final AlertDialog dialog = builder.create();
@@ -360,18 +415,14 @@ public final class SchemeDetailActivity extends AppCompatActivity {
     }
 
     private void onPickFinished(List<GestureEvent> events) {
+        // 同步拉起详情页：此刻取点遮罩仍可见，可规避 Android 12+ 后台启动 Activity 的限制
+        returnToDetail();
         Executors.io().execute(() -> {
             try {
                 SchemeRepository.get(this).saveEvents(schemeId, events);
-                Executors.main().post(() -> {
-                    toast(R.string.pick_saved);
-                    returnToDetail();
-                });
+                Executors.main().post(() -> toast(R.string.pick_saved));
             } catch (Exception e) {
-                Executors.main().post(() -> {
-                    toast(R.string.pick_screen_mismatch);
-                    returnToDetail();
-                });
+                Executors.main().post(() -> toast(R.string.pick_screen_mismatch));
             }
         });
     }
@@ -442,6 +493,10 @@ public final class SchemeDetailActivity extends AppCompatActivity {
 
     private void toast(int resId) {
         Toast.makeText(this, resId, Toast.LENGTH_SHORT).show();
+    }
+
+    private int dp(int v) {
+        return (int) (v * getResources().getDisplayMetrics().density);
     }
 
     /** 等待时长输入过滤：数字 + 一个小数点 + 最多 1 位小数。 */

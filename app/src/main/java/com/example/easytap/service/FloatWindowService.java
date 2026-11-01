@@ -296,11 +296,22 @@ public final class FloatWindowService extends Service {
     }
 
     private void showStrip() {
-        int w = dp(24);
-        int h = dp(56);
+        int w = dp(48);
+        int h = dp(64);
         WindowManager.LayoutParams lp = buildParams(w, h);
-        positionParams(lp, w, h);
+        // 收起态始终贴边：按历史位置判断在左侧还是右侧，然后贴到该侧边缘
+        int screenW = ScreenMetrics.displayWidth(appCtx);
+        int screenH = ScreenMetrics.displayHeight(appCtx);
+        int[] insets = ScreenMetrics.safeAreaInsets(appCtx);
+        int savedX = TaskCenter.get(appCtx).savedX();
+        boolean left = savedX >= 0 && savedX < screenW / 2;
+        stripView.setSide(left ? CollapsedStripView.SIDE_LEFT : CollapsedStripView.SIDE_RIGHT);
+        lp.x = left ? 0 : screenW - w;
+        int savedY = TaskCenter.get(appCtx).savedY();
+        int y = savedY >= 0 ? savedY : screenH / 2;
+        lp.y = Math.max(insets[0], Math.min(screenH - h - insets[1], y));
         addViewSafe(stripView, lp);
+        TaskCenter.get(appCtx).savePosition(lp.x, lp.y);
     }
 
     private void scheduleAutoCollapse() {
@@ -467,7 +478,7 @@ public final class FloatWindowService extends Service {
         int screenH = ScreenMetrics.displayHeight(appCtx);
         int viewH = h > 0 ? h : dp(200);
         if (x < 0) {
-            x = screenW - w - dp(4);
+            x = screenW - w - dp(12);
         }
         if (y < 0) {
             y = screenH / 2;
@@ -495,19 +506,25 @@ public final class FloatWindowService extends Service {
         View current = currentView();
         if (current == null) return;
         WindowManager.LayoutParams lp = (WindowManager.LayoutParams) current.getLayoutParams();
-        int w = current.getWidth();
-        int h = current.getHeight();
-        if (w == 0) w = dp(24);
-        if (h == 0) h = dp(56);
         int[] insets = ScreenMetrics.safeAreaInsets(appCtx);
         int screenW = ScreenMetrics.displayWidth(appCtx);
         int screenH = ScreenMetrics.displayHeight(appCtx);
-        int centerX = lp.x + w / 2;
-        int edge = dp(4);
-        lp.x = centerX < screenW / 2 ? edge : screenW - w - edge;
-        int minY = insets[0];
-        int maxY = screenH - h - insets[1];
-        lp.y = Math.max(minY, Math.min(maxY, lp.y));
+        int w = current.getWidth() > 0 ? current.getWidth() : dp(48);
+        boolean left = (lp.x + w / 2) < screenW / 2;
+
+        if (current == stripView) {
+            // 收起态：视觉长条贴住屏幕边缘，热区向内侧延伸
+            int h = current.getHeight() > 0 ? current.getHeight() : dp(64);
+            stripView.setSide(left ? CollapsedStripView.SIDE_LEFT : CollapsedStripView.SIDE_RIGHT);
+            lp.x = left ? 0 : screenW - w;
+            lp.y = Math.max(insets[0], Math.min(screenH - h - insets[1], lp.y));
+        } else {
+            // 展开面板：保留一点边距
+            int h = current.getHeight() > 0 ? current.getHeight() : dp(200);
+            int edge = dp(12);
+            lp.x = left ? edge : screenW - w - edge;
+            lp.y = Math.max(insets[0], Math.min(screenH - h - insets[1], lp.y));
+        }
         try {
             wm.updateViewLayout(current, lp);
         } catch (Exception e) {
@@ -522,7 +539,7 @@ public final class FloatWindowService extends Service {
         if (current == null || current != stripView) return false;
         if (TaskCenter.get(appCtx).panelCollapsed() == false) return false;
         WindowManager.LayoutParams lp = (WindowManager.LayoutParams) current.getLayoutParams();
-        int h = current.getHeight() > 0 ? current.getHeight() : dp(56);
+        int h = current.getHeight() > 0 ? current.getHeight() : dp(64);
         int centerY = lp.y + h / 2;
         int screenH = ScreenMetrics.displayHeight(appCtx);
         boolean nearBottom = centerY > screenH - screenH / 10;

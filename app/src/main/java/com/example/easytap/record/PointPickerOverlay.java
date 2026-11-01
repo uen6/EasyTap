@@ -35,7 +35,7 @@ import java.util.Map;
 public final class PointPickerOverlay extends FrameLayout {
     private static final String TAG = "PointPickerOverlay";
     private static final int MAX_EVENTS = 50;
-    private static final long COUNTDOWN_SEC = 120L;
+    private static final long COUNTDOWN_SEC = 30L;
     private static final long REAPPEAR_MS = 15000L;
 
     /** 触摸类条目（含初始序号，供 WAIT 锚点「向前找」）。 */
@@ -89,6 +89,7 @@ public final class PointPickerOverlay extends FrameLayout {
     private int hitIndex = -1;
     private long lastAddTime = 0L;
     private boolean longPressHandled = false;
+    private boolean dragStarted = false;
     private boolean finished = false;
 
     private int remainSec = (int) COUNTDOWN_SEC;
@@ -232,6 +233,10 @@ public final class PointPickerOverlay extends FrameLayout {
 
     private void locateRoot() {
         getLocationOnScreen(rootLocation);
+        if (pathLayer != null) {
+            // 轨迹层用局部坐标绘制，必须同步根视图在屏幕上的偏移
+            pathLayer.setOrigin(rootLocation[0], rootLocation[1]);
+        }
     }
 
     @Override
@@ -250,6 +255,15 @@ public final class PointPickerOverlay extends FrameLayout {
 
     // ---------- 触摸 ----------
 
+    /** 任意触摸（含顶部条按钮）都算作用户操作：重置无操作倒计时并隐藏提示。 */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN && !finished) {
+            onUserTouch();
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent ev) {
         locateRoot();
@@ -259,11 +273,11 @@ public final class PointPickerOverlay extends FrameLayout {
         int action = ev.getActionMasked();
         switch (action) {
             case MotionEvent.ACTION_DOWN: {
-                onUserTouch();
                 downScreenX = ev.getRawX();
                 downScreenY = ev.getRawY();
                 downT = System.currentTimeMillis();
                 longPressHandled = false;
+                dragStarted = false;
                 hitIndex = findMarkAt(localX(downScreenX), localY(downScreenY));
                 if (hitIndex >= 0) {
                     handler.postDelayed(longPressDeleteTask, 500L);
@@ -272,7 +286,16 @@ public final class PointPickerOverlay extends FrameLayout {
             }
             case MotionEvent.ACTION_MOVE:
                 if (hitIndex >= 0) {
-                    moveMark(hitIndex, ev.getRawX(), ev.getRawY());
+                    // 长按后一旦开始移动，就转为「拖动调整位置」，取消删除
+                    if (!dragStarted
+                            && distance(downScreenX, downScreenY, ev.getRawX(), ev.getRawY()) > dp(8)) {
+                        dragStarted = true;
+                        handler.removeCallbacks(longPressDeleteTask);
+                        snapshot();
+                    }
+                    if (dragStarted) {
+                        moveMark(hitIndex, ev.getRawX(), ev.getRawY());
+                    }
                 }
                 break;
             case MotionEvent.ACTION_UP:
@@ -486,11 +509,15 @@ public final class PointPickerOverlay extends FrameLayout {
     }
 
     private void bindPathLayer() {
+        // 先刷新根视图偏移，保证轨迹层用局部坐标绘制时与手指/标记对齐
+        locateRoot();
         List<GestureEvent> events = new ArrayList<>();
         for (TouchEntry t : touch) {
             events.add(t.event);
         }
         pathLayer.bind(events);
+        // 拖动/增删后必须重绘轨迹层，否则滑动箭头会停留在旧位置
+        pathLayer.invalidate();
     }
 
     // ---------- 倒计时 ----------
@@ -515,10 +542,14 @@ public final class PointPickerOverlay extends FrameLayout {
 
     private final Runnable reappearTask = () -> {
         hintVisible = true;
+        // 提示重现即视为「无操作倒计时」再次触发起算，重新从 30 秒开始
+        remainSec = (int) COUNTDOWN_SEC;
         updateHint();
     };
 
     private void onUserTouch() {
+        // 无操作超时：每次触摸都重置为完整时长，避免用户持续操作时被计时退出
+        remainSec = (int) COUNTDOWN_SEC;
         hintVisible = false;
         hintCard.setVisibility(GONE);
         handler.removeCallbacks(reappearTask);

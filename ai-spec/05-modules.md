@@ -923,7 +923,7 @@ public boolean isListMode();
 
 ### 4. `CollapsedStripView`
 
-- 绘制 8×44dp 圆角长条，`onMeasure` 返回 24×56dp 热区（视觉内容居中绘制）。
+- 绘制 16×44dp 圆角长条，`onMeasure` 返回 48×64dp 热区（视觉内容贴所在侧边缘绘制，热区向内侧延伸）。
 - `Listener.onClick()` → 展开；`onDrag*` → 移动；`onDragEnd()` → 吸附或关闭。
 - `lp.y` clamp 在 `[insets[0], displayHeight - h - insets[1]]`。
 - 3 秒无交互 `alpha = 0.55`，触摸恢复 1.0。

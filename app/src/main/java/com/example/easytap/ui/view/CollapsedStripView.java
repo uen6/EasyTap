@@ -13,10 +13,15 @@ import androidx.core.content.ContextCompat;
 import com.example.easytap.R;
 
 /**
- * 悬浮窗收起态：8×44dp 圆角长条，热区 24×56dp，可拖动、可点击展开。
- * 视觉内容在热区中心绘制，四周用透明边距放大可点击区域。
+ * 悬浮窗收起态：16×44dp 圆角长条，热区 48×64dp，可拖动、可点击展开。
+ * 长条贴向所在的一侧边缘，热区向屏幕内侧延伸以便抓取。
  */
 public final class CollapsedStripView extends View {
+
+    /** 长条贴左边缘。 */
+    public static final int SIDE_LEFT = 0;
+    /** 长条贴右边缘。 */
+    public static final int SIDE_RIGHT = 1;
 
     public interface Listener {
         void onClick();
@@ -38,6 +43,7 @@ public final class CollapsedStripView extends View {
     private float downX, downY;
     private int lastX, lastY;
     private boolean dragging = false;
+    private int side = SIDE_RIGHT;
 
     public CollapsedStripView(Context ctx) {
         super(ctx);
@@ -54,10 +60,16 @@ public final class CollapsedStripView extends View {
         this.listener = l;
     }
 
+    /** 设置贴边方向：长条绘制在热区的对应侧，视觉上紧贴屏幕边缘。 */
+    public void setSide(int side) {
+        this.side = side;
+        invalidate();
+    }
+
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        // 热区 24×56dp，视觉内容（8×44dp）居中绘制
-        setMeasuredDimension(dp(24), dp(56));
+        // 热区 48×64dp，视觉内容（16×44dp）居中绘制；加宽便于拖动、避免误触侧滑
+        setMeasuredDimension(dp(48), dp(64));
     }
 
     @Override
@@ -116,16 +128,17 @@ public final class CollapsedStripView extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        // 视觉内容 8×44dp，居中绘制在热区内
-        float cw = dp(8);
+        // 视觉内容 16×44dp，贴向所在侧边绘制（热区其余部分作为向内的抓取余量）
+        float cw = dp(16);
         float ch = dp(44);
-        float left = (getWidth() - cw) / 2f;
+        float inset = dp(2);
+        float left = side == SIDE_RIGHT ? getWidth() - cw - inset : inset;
         float top = (getHeight() - ch) / 2f;
         float radius = dp(4);
         canvas.drawRoundRect(left, top, left + cw, top + ch, radius, radius, fillPaint);
         canvas.drawRoundRect(left, top, left + cw, top + ch, radius, radius, strokePaint);
-        // 中间一条主色竖线
-        float cx = getWidth() / 2f;
+        // 长条中间一条主色竖线
+        float cx = left + cw / 2f;
         float lineH = dp(16);
         canvas.drawLine(cx, getHeight() / 2f - lineH / 2f, cx, getHeight() / 2f + lineH / 2f, linePaint);
     }

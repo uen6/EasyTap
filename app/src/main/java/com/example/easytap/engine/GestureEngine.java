@@ -37,11 +37,19 @@ public final class GestureEngine {
 
     /** 执行单个事件（WAIT 只等待不派发）；已取消时直接回调 onComplete。 */
     public void run(GestureEvent event, int index, Callback cb, Runnable onComplete) {
+        run(event, index, -1L, cb, onComplete);
+    }
+
+    /**
+     * 同上，但可覆盖事件自带的 delaySeconds。
+     * @param preDelayMs >=0 时使用该值作为前置延迟；<0 时使用 event.delaySeconds。
+     */
+    public void run(GestureEvent event, int index, long preDelayMs, Callback cb, Runnable onComplete) {
         if (canceled) {
             call(onComplete);
             return;
         }
-        long delayMs = Math.round(event.delaySeconds * 1000);
+        long delayMs = preDelayMs >= 0L ? preDelayMs : Math.round(event.delaySeconds * 1000);
         schedule(() -> Executors.main().post(() -> doRun(event, index, cb, onComplete)), delayMs);
     }
 

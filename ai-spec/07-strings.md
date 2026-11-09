@@ -60,7 +60,7 @@
 | `perm_settings_unavailable` | 当前系统不支持跳转到设置页，请手动开启 | 跳转失败 Snackbar |
 | `perm_still_missing` | 仍未检测到权限，请确认已开启 | 从设置页返回仍未授予 |
 | `perm_rom_background_hint` | 如服务频繁被关闭，请在系统设置中锁定本应用后台运行 | 权限条下方灰色小字 |
-| `accessibility_service_description` | 用于在 EasyTap 中注入点击与滑动手势 | 无障碍服务说明（系统设置页展示） |
+| `accessibility_service_description` | EasyTap 通过无障碍服务模拟点击与滑动，用来按你录制的手势自动执行重复操作。仅在你主动播放方案时执行手势，不读取、不收集、不上传任何屏幕内容。 | 无障碍服务说明（系统设置页展示） |
 
 ---
 
@@ -181,6 +181,7 @@
 | `pick_type_click` | 点击 | — | 类型 Chip |
 | `pick_type_swipe` | 滑动 | — | 类型 Chip |
 | `pick_action_done` | 完成 | — | 顶部条按钮 |
+| `pick_tip_edit` | 长按已有点：删除；拖动已有点：调整位置 | — | 取点层常驻操作提示 |
 | `pick_hint_countdown` | 触摸屏幕开始记录手势，无操作 %1$d 秒后自动退出页面 | 剩余秒数 | 倒计时提示 |
 | `pick_swipe_need_drag` | 滑动请按住并拖动 | — | 「滑动」类型下轻点 |
 | `pick_out_of_screen` | 存在超出屏幕的坐标 | — | 越界不新增 |

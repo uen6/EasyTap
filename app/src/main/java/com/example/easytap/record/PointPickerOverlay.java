@@ -164,6 +164,15 @@ public final class PointPickerOverlay extends FrameLayout {
         chipRow.addView(chipClick);
         chipRow.addView(chipSwipe);
         header.addView(chipRow, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(40)));
+
+        TextView tip = new TextView(ctx);
+        tip.setText(R.string.pick_tip_edit);
+        tip.setTextColor(0xB3FFFFFF);
+        tip.setTextSize(11);
+        tip.setGravity(Gravity.CENTER);
+        tip.setPadding(0, dp(2), 0, dp(2));
+        header.addView(tip, new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         refreshChips();
 
         addView(header, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP));
@@ -178,7 +187,8 @@ public final class PointPickerOverlay extends FrameLayout {
         bg.setCornerRadius(dp(12));
         hintCard.setBackground(bg);
         LayoutParams hintLp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        hintLp.topMargin = ScreenMetrics.statusBarHeight(ctx) + dp(48) + dp(40) + dp(24);
+        // statusBar + 顶部条(48) + 类型胶囊(40) + 操作提示行(~22) + 间距
+        hintLp.topMargin = ScreenMetrics.statusBarHeight(ctx) + dp(48) + dp(40) + dp(22) + dp(16);
         addView(hintCard, hintLp);
     }
 
@@ -589,7 +599,10 @@ public final class PointPickerOverlay extends FrameLayout {
         handler.removeCallbacks(longPressDeleteTask);
     }
 
-    /** 合并触摸事件与等待事件：WAIT 锚定在它前面最近的触摸事件之后，找不到则置最前。 */
+    /**
+     * 合并触摸事件与等待事件：WAIT 锚定在它前面最近的触摸事件之后，找不到则置最前。
+     * 同时把「相邻触摸事件之间的时间间隔」物化成 WAIT 事件，使其在列表里可见、可删除、可换位。
+     */
     private List<GestureEvent> merge() {
         Map<Integer, Integer> ordToIndex = new HashMap<>();
         for (int i = 0; i < touch.size(); i++) {
@@ -600,9 +613,18 @@ public final class PointPickerOverlay extends FrameLayout {
         for (WaitEntry w : waits) {
             if (resolvedBase(w, ordToIndex) == -1) out.add(w.event);
         }
-        // 触摸事件按当前顺序，其后紧跟锚定它的 WAIT（保持相对顺序）
+        // 触摸事件按当前顺序；相邻触摸之间的间隔转成其前面的 WAIT
+        boolean firstTouch = true;
         for (int i = 0; i < touch.size(); i++) {
-            out.add(touch.get(i).event);
+            GestureEvent ev = touch.get(i).event;
+            if (!firstTouch && ev.delaySeconds > 0f) {
+                long ms = Math.max(100L, Math.min(99900L, Math.round(ev.delaySeconds * 1000f)));
+                out.add(new GestureEvent(0L, ev.schemeId, 0, GestureType.WAIT,
+                        java.util.Collections.emptyList(), ms, 0f));
+            }
+            firstTouch = false;
+            // 间隔已由 WAIT 表达，触摸事件本身不再携带 delay
+            out.add(new GestureEvent(ev.id, ev.schemeId, 0, ev.type, ev.points, ev.durationMs, 0f));
             for (WaitEntry w : waits) {
                 if (resolvedBase(w, ordToIndex) == i) out.add(w.event);
             }

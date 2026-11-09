@@ -212,6 +212,10 @@ public final class SchemeExecutor {
             return;
         }
         Scheme scheme = currentScheme;
+        if (scheme == null) {
+            finish();
+            return;
+        }
         if (i >= scheme.events.size()) {
             if (currentRound >= scheme.repeatCount) {
                 finish();
@@ -224,7 +228,16 @@ public final class SchemeExecutor {
         }
         currentEventIndex = i;
         GestureEvent ev = scheme.events.get(i);
-        gestureEngine.run(ev, i, engineCallback, () -> runEventAtIndex(i + 1));
+        // 两个触摸事件之间若没有等待事件，间隔按默认 500ms（更长的旧间隔保留）；
+        // 首个事件、WAIT 事件、以及紧跟在 WAIT 之后的触摸事件都不额外延迟。
+        long preDelay = 0L;
+        if (ev.type != GestureType.WAIT && i > 0) {
+            GestureEvent prev = scheme.events.get(i - 1);
+            if (prev.type != GestureType.WAIT) {
+                preDelay = Math.max(500L, Math.round(ev.delaySeconds * 1000));
+            }
+        }
+        gestureEngine.run(ev, i, preDelay, engineCallback, () -> runEventAtIndex(i + 1));
     }
 
     private void finish() {

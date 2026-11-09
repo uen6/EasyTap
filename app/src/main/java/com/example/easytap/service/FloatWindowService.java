@@ -191,6 +191,8 @@ public final class FloatWindowService extends Service {
 
             @Override
             public void onClose() {
+                // 关闭悬浮窗时同步关闭开关，避免主页开关仍显示为开
+                TaskCenter.get(appCtx).setFloatBallEnabled(false);
                 hide(appCtx);
             }
         });
@@ -445,6 +447,11 @@ public final class FloatWindowService extends Service {
         if (running) {
             panelView.renderStatus(getString(R.string.float_status_running, s.currentRound, s.currentEventIndex + 1));
             handler.removeCallbacks(autoCollapseTask);
+            // 开始执行时立即收起为贴边长条，不遮挡被操作的应用
+            if (!TaskCenter.get(appCtx).panelCollapsed()) {
+                TaskCenter.get(appCtx).setPanelCollapsed(true);
+                renderCurrent();
+            }
         } else {
             panelView.renderStatus(getString(R.string.float_status_idle));
         }
@@ -554,7 +561,21 @@ public final class FloatWindowService extends Service {
     }
 
     private void addViewSafe(View v, WindowManager.LayoutParams lp) {
-        if (v.getParent() != null) return;
+        if (v == null || wm == null) return;
+        if (v.getParent() != null) {
+            // 已挂载：直接更新布局参数，避免沿用过期的旧位置
+            try {
+                wm.updateViewLayout(v, lp);
+                return;
+            } catch (Exception e) {
+                LogX.w(TAG, "updateViewLayout failed, re-add", e);
+                try {
+                    wm.removeView(v);
+                } catch (Exception ignore) {
+                    // ignore
+                }
+            }
+        }
         try {
             wm.addView(v, lp);
         } catch (Exception e) {
@@ -563,12 +584,16 @@ public final class FloatWindowService extends Service {
     }
 
     private void removeViewSafe() {
-        View current = currentView();
-        if (current != null) {
-            try {
-                wm.removeView(current);
-            } catch (IllegalArgumentException e) {
-                LogX.w(TAG, "removeView failed", e);
+        if (wm == null) return;
+        // 面板与长条都必须摘除，避免残留其中一个导致收起后位置不更新
+        View[] views = new View[]{panelView, stripView};
+        for (View v : views) {
+            if (v != null && v.getParent() != null) {
+                try {
+                    wm.removeView(v);
+                } catch (Exception e) {
+                    LogX.w(TAG, "removeView failed", e);
+                }
             }
         }
     }

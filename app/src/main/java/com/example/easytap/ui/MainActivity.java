@@ -213,6 +213,11 @@ public final class MainActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         PermissionCenter.get(this).refresh();
+        // 悬浮窗可能在面板里被「关闭」，回前台时按真实状态回显开关
+        boolean floatEnabled = TaskCenter.get(this).floatBallEnabled();
+        if (binding.floatSwitch.isChecked() != floatEnabled) {
+            binding.floatSwitch.setChecked(floatEnabled);
+        }
         FloatWindowService.hide(this);
     }
 

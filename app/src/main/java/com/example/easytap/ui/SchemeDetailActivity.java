@@ -2,8 +2,10 @@ package com.example.easytap.ui;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.text.Editable;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.text.Spanned;
 import android.text.TextWatcher;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -12,11 +14,13 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -27,7 +31,6 @@ import com.example.easytap.core.EdgeToEdge;
 import com.example.easytap.core.Executors;
 import com.example.easytap.data.model.GestureEvent;
 import com.example.easytap.data.model.GestureType;
-import com.example.easytap.data.model.RunnerState;
 import com.example.easytap.data.model.Scheme;
 import com.example.easytap.data.repo.SchemeRepository;
 import com.example.easytap.data.repo.TaskCenter;
@@ -47,7 +50,6 @@ import java.util.List;
 
 /** 方案详情页：标题编辑、事件列表（右滑删除 + 长按换位）、等待事件、循环次数、全屏取点。 */
 public final class SchemeDetailActivity extends AppCompatActivity {
-    private static final String TAG = "SchemeDetailActivity";
     public static final String EXTRA_SCHEME_ID = "extra_scheme_id";
 
     private ActivitySchemeDetailBinding binding;
@@ -223,7 +225,8 @@ public final class SchemeDetailActivity extends AppCompatActivity {
 
     private void commitTitle() {
         if (!editing) return;
-        String name = binding.titleEdit.getText() == null ? "" : binding.titleEdit.getText().toString().trim();
+        Editable input = binding.titleEdit.getText();
+        String name = input == null ? "" : input.toString().trim();
         if (name.isEmpty()) {
             toast(R.string.scheme_name_empty);
             exitEditMode();
@@ -293,9 +296,9 @@ public final class SchemeDetailActivity extends AppCompatActivity {
         input.setSelectAllOnFocus(true);
         input.setHint(R.string.event_wait_dialog_hint);
 
-        android.widget.TextView range = new android.widget.TextView(this);
+        TextView range = new TextView(this);
         range.setText(R.string.event_wait_range_hint);
-        range.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.text_secondary));
+        range.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
         range.setTextSize(12);
         range.setPadding(0, dp(4), 0, 0);
 
@@ -371,10 +374,7 @@ public final class SchemeDetailActivity extends AppCompatActivity {
 
     private void startPick() {
         if (!PermissionCenter.canDrawOverlays(this)) {
-            Snackbar.make(binding.getRoot(), R.string.perm_overlay_missing, Snackbar.LENGTH_LONG)
-                    .setAction(R.string.perm_action_grant,
-                            v -> PermissionCenter.get(this).gotoOverlaySettings(this))
-                    .show();
+            showOverlaySnackbar();
             return;
         }
         if (SchemeExecutor.get().isRunning()) {
@@ -401,17 +401,23 @@ public final class SchemeDetailActivity extends AppCompatActivity {
 
             @Override
             public void onCancelled() {
-                restoreFloat();
+                // 取点被取消：回到详情页并恢复悬浮窗
+                FloatWindowService.show(SchemeDetailActivity.this);
             }
         });
         if (!started) {
-            Snackbar.make(binding.getRoot(), R.string.perm_overlay_missing, Snackbar.LENGTH_LONG)
-                    .setAction(R.string.perm_action_grant,
-                            v -> PermissionCenter.get(this).gotoOverlaySettings(this))
-                    .show();
+            showOverlaySnackbar();
             return;
         }
         moveTaskToBack(true);
+    }
+
+    /** 悬浮窗权限缺失的统一提示：带「去开启」跳转。 */
+    private void showOverlaySnackbar() {
+        Snackbar.make(binding.getRoot(), R.string.perm_overlay_missing, Snackbar.LENGTH_LONG)
+                .setAction(R.string.perm_action_grant,
+                        v -> PermissionCenter.get(this).gotoOverlaySettings(this))
+                .show();
     }
 
     private void onPickFinished(List<GestureEvent> events) {
@@ -432,12 +438,6 @@ public final class SchemeDetailActivity extends AppCompatActivity {
         it.putExtra(EXTRA_SCHEME_ID, schemeId);
         it.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         startActivity(it);
-    }
-
-    private void restoreFloat() {
-        if (TaskCenter.get(this).floatBallEnabled()) {
-            FloatWindowService.show(this);
-        }
     }
 
     // ---------- 菜单 ----------
@@ -474,9 +474,9 @@ public final class SchemeDetailActivity extends AppCompatActivity {
     @Override
     protected void onStop() {
         super.onStop();
-        if (PointPicker.isPicking()) return;
-        if (!App.isForeground() && TaskCenter.get(this).floatBallEnabled()
-                && PermissionCenter.canDrawOverlays(this)) {
+        // 仅在应用整体退到后台时恢复悬浮窗；页面间跳转期间保持隐藏，避免闪一下。
+        // 开关、悬浮窗权限、取点中的判定都由 show() 内部处理。
+        if (!App.isForeground()) {
             FloatWindowService.show(this);
         }
     }
@@ -503,7 +503,7 @@ public final class SchemeDetailActivity extends AppCompatActivity {
     private static final class DecimalFilter implements InputFilter {
         @Override
         public CharSequence filter(CharSequence source, int start, int end,
-                                   android.text.Spanned dest, int dstart, int dend) {
+                                   Spanned dest, int dstart, int dend) {
             StringBuilder sb = new StringBuilder(dest);
             sb.replace(dstart, dend, source.subSequence(start, end).toString());
             String s = sb.toString();
@@ -520,7 +520,7 @@ public final class SchemeDetailActivity extends AppCompatActivity {
         }
 
         @Override
-        public void afterTextChanged(android.text.Editable e) {
+        public void afterTextChanged(Editable e) {
         }
     }
 }

@@ -5,7 +5,6 @@ import android.content.Context;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.Transformations;
 
-import com.example.easytap.core.Executors;
 import com.example.easytap.core.LogX;
 import com.example.easytap.core.ScreenMetrics;
 import com.example.easytap.data.db.AppDatabase;
@@ -15,7 +14,6 @@ import com.example.easytap.data.db.entity.GestureEventEntity;
 import com.example.easytap.data.db.entity.SchemeEntity;
 import com.example.easytap.data.model.GestureEvent;
 import com.example.easytap.data.model.GesturePoint;
-import com.example.easytap.data.model.GestureType;
 import com.example.easytap.data.model.Scheme;
 
 import java.util.ArrayList;

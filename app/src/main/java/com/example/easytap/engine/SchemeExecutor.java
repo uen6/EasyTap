@@ -1,6 +1,7 @@
 package com.example.easytap.engine;
 
 import android.content.Context;
+import android.widget.Toast;
 
 import androidx.annotation.Nullable;
 import androidx.lifecycle.LiveData;
@@ -138,7 +139,7 @@ public final class SchemeExecutor {
         setState(RunnerState.running(scheme.id, 1, 0, totalEvents, ""));
         toast(text(R.string.run_started, scheme.name));
         LogX.i(TAG, "begin scheme=" + scheme.id + " events=" + totalEvents);
-        runRound();
+        runEventAtIndex(0);
     }
 
     /** 用户停止（R10）：任意轮次立即生效。 */
@@ -163,12 +164,7 @@ public final class SchemeExecutor {
 
     private void stopForReason(int reasonRes, boolean externalCancel) {
         LogX.i(TAG, "stop, reasonRes=" + reasonRes);
-        running = false;
-        currentScheme = null;
-        runningSchemeId = 0;
-        currentRound = 0;
-        currentEventIndex = -1;
-        totalEvents = 0;
+        clearRunState();
         gestureEngine.cancel();
         RunnerForegroundService.stop(appCtx);
         RotationWatcher.get(appCtx).unregister(rotateListener);
@@ -177,6 +173,16 @@ public final class SchemeExecutor {
         if (externalCancel && cancelListener != null) {
             cancelListener.onCancelled(text(reasonRes));
         }
+    }
+
+    /** 清空本次播放的运行时状态；不碰手势引擎、前台服务与旋转监听。 */
+    private void clearRunState() {
+        running = false;
+        currentScheme = null;
+        runningSchemeId = 0;
+        currentRound = 0;
+        currentEventIndex = -1;
+        totalEvents = 0;
     }
 
     // ---------- 轮次执行 ----------
@@ -198,14 +204,6 @@ public final class SchemeExecutor {
         }
     };
 
-    private void runRound() {
-        if (!running) {
-            finish();
-            return;
-        }
-        runEventAtIndex(0);
-    }
-
     private void runEventAtIndex(int i) {
         if (!running) {
             finish();
@@ -221,9 +219,10 @@ public final class SchemeExecutor {
                 finish();
                 return;
             }
+            // 当前轮跑完且还有剩余轮次：轮次加一并从首个事件重新开始
             currentRound++;
             RunnerForegroundService.updateProgress(appCtx, text(R.string.notif_runner_title, scheme.name, currentRound));
-            runRound();
+            runEventAtIndex(0);
             return;
         }
         currentEventIndex = i;
@@ -240,13 +239,9 @@ public final class SchemeExecutor {
         gestureEngine.run(ev, i, preDelay, engineCallback, () -> runEventAtIndex(i + 1));
     }
 
+    /** 全部轮次正常跑完：清状态、撤通知与旋转监听，并提示完成。 */
     private void finish() {
-        running = false;
-        currentScheme = null;
-        runningSchemeId = 0;
-        currentRound = 0;
-        currentEventIndex = -1;
-        totalEvents = 0;
+        clearRunState();
         RotationWatcher.get(appCtx).unregister(rotateListener);
         RunnerForegroundService.stop(appCtx);
         setState(RunnerState.idle());
@@ -270,8 +265,7 @@ public final class SchemeExecutor {
 
     private void toast(String msg) {
         if (msg == null || msg.isEmpty()) return;
-        Executors.main().post(() ->
-                android.widget.Toast.makeText(appCtx, msg, android.widget.Toast.LENGTH_SHORT).show());
+        Executors.main().post(() -> Toast.makeText(appCtx, msg, Toast.LENGTH_SHORT).show());
     }
 
     private String text(int res) {

@@ -15,6 +15,7 @@ import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.Toast;
 
 import androidx.core.app.NotificationCompat;
 import androidx.lifecycle.Observer;
@@ -22,6 +23,7 @@ import androidx.lifecycle.Observer;
 import com.example.easytap.R;
 import com.example.easytap.core.Executors;
 import com.example.easytap.core.LogX;
+import com.example.easytap.core.OverlayWindow;
 import com.example.easytap.core.ScreenMetrics;
 import com.example.easytap.data.model.GestureEvent;
 import com.example.easytap.data.model.RunnerState;
@@ -65,6 +67,7 @@ public final class FloatWindowService extends Service {
 
     // ---------- 静态入口 ----------
 
+    /** 按开关、悬浮窗权限、取点状态决定是否显示；不满足时静默忽略。 */
     public static void show(Context ctx) {
         if (!TaskCenter.get(ctx).floatBallEnabled()) return;
         if (!PermissionCenter.canDrawOverlays(ctx)) return;
@@ -278,6 +281,7 @@ public final class FloatWindowService extends Service {
         SchemeExecutor.get().setStateListener(this::onRunnerState);
     }
 
+    /** 按收起状态重建当前悬浮视图：先摘除已挂载的视图，再挂上对应形态。 */
     private void renderCurrent() {
         if (!showing) return;
         removeViewSafe();
@@ -297,6 +301,7 @@ public final class FloatWindowService extends Service {
         scheduleAutoCollapse();
     }
 
+    /** 收起态：按历史位置是否偏左决定贴哪一侧，纵向位置按安全区夹取。 */
     private void showStrip() {
         int w = dp(48);
         int h = dp(64);
@@ -332,6 +337,7 @@ public final class FloatWindowService extends Service {
         });
     }
 
+    /** 用当前任务快照刷新面板文字与循环次数；快照与指针不一致时回读数据库。 */
     private void refreshPanel() {
         if (panelView == null) return;
         long id = TaskCenter.get(appCtx).currentId();
@@ -440,6 +446,7 @@ public final class FloatWindowService extends Service {
 
     // ---------- 状态同步 ----------
 
+    /** 执行状态变化：运行中自动收起为长条，避免面板遮挡被操作的应用。 */
     private void onRunnerState(RunnerState s) {
         if (panelView == null) return;
         boolean running = s != null && s.running;
@@ -461,7 +468,7 @@ public final class FloatWindowService extends Service {
 
     private WindowManager.LayoutParams buildParams(int w, int h) {
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                w, h, buildType(),
+                w, h, OverlayWindow.type(),
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
                         | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
@@ -470,12 +477,7 @@ public final class FloatWindowService extends Service {
         return lp;
     }
 
-    private int buildType() {
-        return Build.VERSION.SDK_INT >= 26
-                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                : WindowManager.LayoutParams.TYPE_PHONE;
-    }
-
+    /** 把保存的位置换算成展开面板的合法窗口坐标（无历史位置时靠右侧纵向居中）。 */
     private void positionParams(WindowManager.LayoutParams lp, int w, int h) {
         TaskCenter tc = TaskCenter.get(appCtx);
         int x = tc.savedX();
@@ -509,6 +511,7 @@ public final class FloatWindowService extends Service {
         }
     }
 
+    /** 拖动结束后吸附到最近一侧边缘，并把最终位置写入持久化。 */
     private void snapToEdge() {
         View current = currentView();
         if (current == null) return;
@@ -544,7 +547,7 @@ public final class FloatWindowService extends Service {
     private boolean shouldCloseByDrag() {
         View current = currentView();
         if (current == null || current != stripView) return false;
-        if (TaskCenter.get(appCtx).panelCollapsed() == false) return false;
+        if (!TaskCenter.get(appCtx).panelCollapsed()) return false;
         WindowManager.LayoutParams lp = (WindowManager.LayoutParams) current.getLayoutParams();
         int h = current.getHeight() > 0 ? current.getHeight() : dp(64);
         int centerY = lp.y + h / 2;
@@ -609,8 +612,7 @@ public final class FloatWindowService extends Service {
     }
 
     private void toast(int resId) {
-        Executors.main().post(() ->
-                android.widget.Toast.makeText(appCtx, resId, android.widget.Toast.LENGTH_SHORT).show());
+        Executors.main().post(() -> Toast.makeText(appCtx, resId, Toast.LENGTH_SHORT).show());
     }
 
     private int dp(int v) {

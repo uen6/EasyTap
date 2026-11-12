@@ -27,10 +27,6 @@ public final class PointMarkerView extends View {
         textPaint.setTextSize(dp(14));
     }
 
-    public int getMarkIndex() {
-        return index;
-    }
-
     public float getCenterX() {
         return cx;
     }

@@ -23,6 +23,7 @@ import com.example.easytap.ui.view.PointMarkerView;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
@@ -356,14 +357,9 @@ public final class PointPickerOverlay extends FrameLayout {
 
     private void addClick(float x, float y) {
         if (!checkAddable(x, y)) return;
-        snapshot();
-        List<GesturePoint> pl = new ArrayList<>();
-        pl.add(new GesturePoint(x, y, 0L));
-        GestureEvent ev = new GestureEvent(0L, 0L, touch.size(), GestureType.CLICK, pl, 80L, computeDelay());
-        touch.add(new TouchEntry(ev, touch.size()));
-        lastAddTime = System.currentTimeMillis();
-        rebuildMarks();
-        notifyCount();
+        List<GesturePoint> points = new ArrayList<>();
+        points.add(new GesturePoint(x, y, 0L));
+        appendTouchEvent(GestureType.CLICK, points, 80L);
     }
 
     private void addSwipe(float x1, float y1, float x2, float y2, long durationMs) {
@@ -376,18 +372,29 @@ public final class PointPickerOverlay extends FrameLayout {
             toast(R.string.event_limit_reached);
             return;
         }
-        snapshot();
         long d = Math.max(50L, Math.min(durationMs, 10000L));
-        List<GesturePoint> pl = new ArrayList<>();
-        pl.add(new GesturePoint(x1, y1, 0L));
-        pl.add(new GesturePoint(x2, y2, d));
-        GestureEvent ev = new GestureEvent(0L, 0L, touch.size(), GestureType.SWIPE, pl, d, computeDelay());
+        List<GesturePoint> points = new ArrayList<>();
+        points.add(new GesturePoint(x1, y1, 0L));
+        points.add(new GesturePoint(x2, y2, d));
+        appendTouchEvent(GestureType.SWIPE, points, d);
+    }
+
+    /**
+     * 追加一条触摸事件到列表末尾，并同步刷新标记、轨迹与计数。
+     * @param type 事件类型，取 CLICK 或 SWIPE
+     * @param points 轨迹点；CLICK 一个点，SWIPE 起点与终点两个点
+     * @param durationMs 按压/拖动时长（毫秒），同时写入事件的 durationMs
+     */
+    private void appendTouchEvent(GestureType type, List<GesturePoint> points, long durationMs) {
+        snapshot();
+        GestureEvent ev = new GestureEvent(0L, 0L, touch.size(), type, points, durationMs, computeDelay());
         touch.add(new TouchEntry(ev, touch.size()));
         lastAddTime = System.currentTimeMillis();
         rebuildMarks();
         notifyCount();
     }
 
+    /** 校验坐标在屏幕内且未达数量上限；不满足时提示并返回 false。 */
     private boolean checkAddable(float x, float y) {
         if (!ScreenMetrics.inScreen(getContext(), x, y)) {
             toast(R.string.pick_out_of_screen);
@@ -620,7 +627,7 @@ public final class PointPickerOverlay extends FrameLayout {
             if (!firstTouch && ev.delaySeconds > 0f) {
                 long ms = Math.max(100L, Math.min(99900L, Math.round(ev.delaySeconds * 1000f)));
                 out.add(new GestureEvent(0L, ev.schemeId, 0, GestureType.WAIT,
-                        java.util.Collections.emptyList(), ms, 0f));
+                        Collections.emptyList(), ms, 0f));
             }
             firstTouch = false;
             // 间隔已由 WAIT 表达，触摸事件本身不再携带 delay

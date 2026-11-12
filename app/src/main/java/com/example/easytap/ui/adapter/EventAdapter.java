@@ -1,5 +1,6 @@
 package com.example.easytap.ui.adapter;
 
+import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -15,6 +16,7 @@ import com.example.easytap.data.model.GestureType;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /** 事件列表适配器：序号 + 类型描述。 */
 public final class EventAdapter extends RecyclerView.Adapter<EventAdapter.VH> {
@@ -62,9 +64,9 @@ public final class EventAdapter extends RecyclerView.Adapter<EventAdapter.VH> {
     }
 
     private String describe(View itemView, GestureEvent ev) {
-        android.content.Context ctx = itemView.getContext();
+        Context ctx = itemView.getContext();
         if (ev.type == GestureType.WAIT) {
-            String sec = String.format(java.util.Locale.getDefault(), "%.1f", ev.durationMs / 1000f);
+            String sec = String.format(Locale.getDefault(), "%.1f", ev.durationMs / 1000f);
             return ctx.getString(R.string.event_desc_wait, sec);
         }
         if (ev.type == GestureType.SWIPE && ev.points.size() >= 2) {

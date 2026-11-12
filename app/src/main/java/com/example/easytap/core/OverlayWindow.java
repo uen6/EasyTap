@@ -7,11 +7,9 @@ import android.view.WindowManager;
 /**
  * Overlay 窗口上下文工具。
  *
- * <p>用 Application/Service 这类「非 UI Context」创建 View 并 addView，会在 Android 14+
- * 触发 StrictMode 报错（ViewConfiguration / WindowManager 需要 UI Context），
- * 日志上表现为成片的 {@code E/StrictMode} 与 {@code E/ContextImpl}。
- * API 30+ 统一改用 {@code createWindowContext(TYPE_APPLICATION_OVERLAY)}，
- * 低版本回退到 application context（行为与旧实现一致）。
+ * <p>overlay 的 View 与 WindowManager 必须来自 UI Context；用 Application/Service 上下文创建
+ * View 在 Android 14+ 会被 StrictMode 判为误用。API 30+ 统一用
+ * {@code createWindowContext(TYPE_APPLICATION_OVERLAY)}，低版本回退到 application context。
  */
 public final class OverlayWindow {
 

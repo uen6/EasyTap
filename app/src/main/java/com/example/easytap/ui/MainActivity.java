@@ -20,7 +20,6 @@ import com.example.easytap.data.repo.TaskCenter;
 import com.example.easytap.databinding.ActivityMainBinding;
 import com.example.easytap.permission.PermissionCenter;
 import com.example.easytap.permission.PermissionState;
-import com.example.easytap.record.PointPicker;
 import com.example.easytap.service.FloatWindowService;
 import com.example.easytap.ui.adapter.SchemeAdapter;
 
@@ -32,7 +31,6 @@ import java.util.List;
 
 /** 首页：权限提示条 + 方案列表 + 新建 FAB + 悬浮窗开关。 */
 public final class MainActivity extends AppCompatActivity {
-    private static final String TAG = "MainActivity";
     private static final int REQ_NOTIFY = 100;
 
     private ActivityMainBinding binding;
@@ -224,9 +222,9 @@ public final class MainActivity extends AppCompatActivity {
     @Override
     protected void onStop() {
         super.onStop();
-        if (PointPicker.isPicking()) return;
-        if (!App.isForeground() && TaskCenter.get(this).floatBallEnabled()
-                && PermissionCenter.canDrawOverlays(this)) {
+        // 仅在应用整体退到后台时恢复悬浮窗；页面间跳转期间保持隐藏，避免闪一下。
+        // 开关、悬浮窗权限、取点中的判定都由 show() 内部处理。
+        if (!App.isForeground()) {
             FloatWindowService.show(this);
         }
     }

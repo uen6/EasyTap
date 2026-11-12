@@ -9,6 +9,7 @@ import com.example.easytap.data.model.GestureEvent;
 import com.example.easytap.data.model.GestureType;
 import com.example.easytap.service.AutoClickAccessibilityService;
 
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -27,7 +28,7 @@ public final class GestureEngine {
 
     private volatile boolean canceled = false;
     /** 当前挂起的延迟/等待任务，取消时一并中断，避免停止后还冒出一次点击。 */
-    private volatile java.util.concurrent.ScheduledFuture<?> pending;
+    private volatile ScheduledFuture<?> pending;
 
     /** 重置取消标记。只能由 SchemeExecutor.begin() 调用一次。 */
     public void reset() {
@@ -35,14 +36,20 @@ public final class GestureEngine {
         cancelPending();
     }
 
-    /** 执行单个事件（WAIT 只等待不派发）；已取消时直接回调 onComplete。 */
+    /**
+     * 执行单个事件（WAIT 只等待不派发）；已取消时直接回调 onComplete。
+     * @param event 待执行事件
+     * @param index 事件在方案内的序号，原样回传给回调
+     * @param cb 事件开始/结束/出错回调，可为 null
+     * @param onComplete 事件处理完毕后继续下一步的回调
+     */
     public void run(GestureEvent event, int index, Callback cb, Runnable onComplete) {
         run(event, index, -1L, cb, onComplete);
     }
 
     /**
-     * 同上，但可覆盖事件自带的 delaySeconds。
-     * @param preDelayMs >=0 时使用该值作为前置延迟；<0 时使用 event.delaySeconds。
+     * 同上，但可覆盖事件自带的前置延迟。
+     * @param preDelayMs >=0 时使用该值作为前置延迟；<0 时使用 event.delaySeconds
      */
     public void run(GestureEvent event, int index, long preDelayMs, Callback cb, Runnable onComplete) {
         if (canceled) {
@@ -140,7 +147,7 @@ public final class GestureEngine {
     }
 
     private void cancelPending() {
-        java.util.concurrent.ScheduledFuture<?> f = pending;
+        ScheduledFuture<?> f = pending;
         if (f != null) {
             f.cancel(false);
             pending = null;
@@ -151,11 +158,8 @@ public final class GestureEngine {
         if (r != null) Executors.main().post(r);
     }
 
+    /** 把任务排到下一次延迟执行；0 或负值视为立即执行。 */
     private void schedule(Runnable r, long delayMs) {
-        if (delayMs <= 0) {
-            pending = Executors.timer().schedule(r, 0, TimeUnit.MILLISECONDS);
-        } else {
-            pending = Executors.timer().schedule(r, delayMs, TimeUnit.MILLISECONDS);
-        }
+        pending = Executors.timer().schedule(r, Math.max(0L, delayMs), TimeUnit.MILLISECONDS);
     }
 }

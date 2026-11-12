@@ -77,11 +77,7 @@ public final class TaskCenter {
         publishCurrentId(0L);
     }
 
-    /**
-     * 发布当前任务 id。
-     * 删除方案时会从 io 线程调用 {@link #clear()}，直接 {@code setValue} 会抛
-     * "Cannot invoke setValue on a background thread" 导致闪退，这里统一收敛到主线程。
-     */
+    /** 发布当前任务 id：主线程 setValue，子线程（删除方案时的 io 线程）postValue。 */
     private void publishCurrentId(long id) {
         if (Looper.myLooper() == Looper.getMainLooper()) {
             currentIdLive.setValue(id);
